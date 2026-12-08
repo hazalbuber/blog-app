@@ -25,6 +25,7 @@
           "columns": ["user_id"]
         }
       ],
+      "excluded_methods": ["PUT"],
       "columns": [
         {
           "name": "title",
@@ -68,6 +69,7 @@
           "columns": ["user_id"]
         }
       ],
+      "excluded_methods": ["PUT", "PATCH"],
       "columns": [
         {
           "name": "user_id",
@@ -193,12 +195,9 @@
           "role": "blog-user",
           "claims": [
             "post.posts",
-            "put.posts",
             "patch.posts",
             "delete.posts",
             "post.comments",
-            "put.comments",
-            "patch.comments",
             "delete.comments",
             "post.likes",
             "delete.likes"
