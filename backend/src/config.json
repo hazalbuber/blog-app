@@ -127,16 +127,47 @@
   "authentication": {
     "enabled": true,
     "mode": "full",
+    "defaultRole": "blog-user",
     "accessToken": {
-      "secret": "JWT_ACCESS_SECRET"
+      "secret": "JWT_ACCESS_SECRET",
+      "expiresIn": "15m"
     },
     "refreshToken": {
-      "secret": "JWT_REFRESH_SECRET"
+      "secret": "JWT_REFRESH_SECRET",
+      "expiresIn": "7d"
     },
     "sessionToken": {
-      "secret": "JWT_SESSION_SECRET"
+      "secret": "JWT_SESSION_SECRET",
+      "expiresIn": "30d"
+    },
+    "login": {
+      "enabled": true,
+      "rememberMe": true,
+      "isPublic": true
+    },
+    "register": {
+      "enabled": true,
+      "isPublic": true,
+      "showFirstName": true,
+      "showLastName": true,
+      "createProfileOnRegister": true
+    },
+    "logout": {
+      "enabled": true,
+      "isPublic": false
+    },
+    "refresh": {
+      "enabled": true,
+      "isPublic": true
+    },
+    "me": {
+      "enabled": true,
+      "isPublic": false,
+      "includeProfile": true,
+      "includeRoles": true
     }
   },
+
   "rateLimit": {
     "enabled": true,
     "strategy": "sliding-window"
