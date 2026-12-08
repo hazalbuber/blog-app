@@ -15,9 +15,8 @@
   },
   "entities": [
     {
-      "table_name": "products",
+      "table_name": "posts",
       "add_base_columns": true,
-      "bulk_endpoints_enabled": true,
       "is_public": {
         "GET": true
       },
@@ -25,23 +24,22 @@
         {
           "name": "title",
           "type": "varchar",
-          "length": 200,
+          "validation": { "minLength": 3, "maxLength": 200 }
+        },
+        {
+          "name": "content",
+          "type": "text",
           "notNull": true
         },
         {
-          "name": "description",
-          "type": "text"
-        },
-        {
-          "name": "price",
-          "type": "numeric",
-          "precision": 10,
-          "scale": 2
-        },
-        {
-          "name": "in_stock",
-          "type": "boolean",
-          "default": true
+          "name": "user_id",
+          "type": "uuid",
+          "notNull": true,
+          "references": {
+            "table": "users",
+            "column": "id",
+            "onDelete": "cascade"
+          }
         }
       ]
     }
