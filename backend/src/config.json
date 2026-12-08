@@ -20,6 +20,11 @@
       "is_public": {
         "GET": true
       },
+      "indexes": [
+        {
+          "columns": ["user_id"]
+        }
+      ],
       "columns": [
         {
           "name": "title",
@@ -58,6 +63,9 @@
       "indexes": [
         {
           "columns": ["post_id"]
+        },
+        {
+          "columns": ["user_id"]
         }
       ],
       "columns": [
