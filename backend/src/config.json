@@ -84,6 +84,44 @@
           "notNull": true
         }
       ]
+    },
+
+    {
+      "table_name": "likes",
+      "add_base_columns": true,
+      "is_public": {
+        "GET": true
+      },
+      "indexes": [
+        {
+          "name": "unique_user_post_like",
+          "columns": ["post_id", "user_id"],
+          "unique": true
+        }
+      ],
+      "excluded_methods": ["PUT", "PATCH"],
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "notNull": true,
+          "references": {
+            "table": "users",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        {
+          "name": "post_id",
+          "type": "uuid",
+          "notNull": true,
+          "references": {
+            "table": "posts",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        }
+      ]
     }
   ],
   "authentication": {
