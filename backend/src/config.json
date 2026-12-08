@@ -168,6 +168,34 @@
     }
   },
 
+  "authorization": {
+    "enabled": true,
+    "autoSeedClaims": true,
+    "godminEmail": "GODMIN_EMAIL",
+    "godminPassword": "GODMIN_PASSWORD",
+    "seed": {
+      "roles": [{ "name": "blog-user" }],
+      "roleClaimAssignments": [
+        {
+          "role": "blog-user",
+          "claims": [
+            "post.posts",
+            "put.posts",
+            "patch.posts",
+            "delete.posts",
+            "post.comments",
+            "put.comments",
+            "patch.comments",
+            "delete.comments",
+            "post.likes",
+            "delete.likes"
+          ],
+          "scope": "user_id=self:id"
+        }
+      ]
+    }
+  },
+  
   "rateLimit": {
     "enabled": true,
     "strategy": "sliding-window"
