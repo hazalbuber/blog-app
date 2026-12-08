@@ -24,7 +24,10 @@
         {
           "name": "title",
           "type": "varchar",
-          "validation": { "minLength": 3, "maxLength": 200 }
+          "length": 200,
+          "notNull": true,
+          "validation": { "minLength": 3, "maxLength": 200 },
+          "sanitize": ["trim"]
         },
         {
           "name": "content",
@@ -195,7 +198,7 @@
       ]
     }
   },
-  
+
   "rateLimit": {
     "enabled": true,
     "strategy": "sliding-window"
