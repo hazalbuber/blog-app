@@ -42,6 +42,48 @@
           }
         }
       ]
+    },
+
+    {
+      "table_name": "comments",
+      "add_base_columns": true,
+      "is_public": {
+        "GET": true
+      },
+      "indexes": [
+        {
+          "columns": ["post_id"]
+        }
+      ],
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "notNull": true,
+          "references": {
+            "table": "users",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        {
+          "name": "post_id",
+          "type": "uuid",
+          "notNull": true,
+          "references": {
+            "table": "posts",
+            "column": "id",
+            "onDelete": "cascade"
+          }
+        },
+        {
+          "name": "content",
+          "type": "text",
+          "validation": { "minLength": 1, "maxLength": 1000 },
+          "sanitize": ["trim"],
+          "notNull": true
+        }
+      ]
     }
   ],
   "authentication": {
