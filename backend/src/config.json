@@ -1,0 +1,69 @@
+{
+  "$schema": "./config.nucleus.json",
+  "appId": "blog-app",
+  "mode": "production",
+  "database": {
+    "url": "DATABASE_URL"
+  },
+  "redis": {
+    "host": "REDIS_HOST",
+    "port": "REDIS_PORT",
+    "withDapr": false
+  },
+  "logging": {
+    "level": "info"
+  },
+  "entities": [
+    {
+      "table_name": "products",
+      "add_base_columns": true,
+      "bulk_endpoints_enabled": true,
+      "is_public": {
+        "GET": true
+      },
+      "columns": [
+        {
+          "name": "title",
+          "type": "varchar",
+          "length": 200,
+          "notNull": true
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "price",
+          "type": "numeric",
+          "precision": 10,
+          "scale": 2
+        },
+        {
+          "name": "in_stock",
+          "type": "boolean",
+          "default": true
+        }
+      ]
+    }
+  ],
+  "authentication": {
+    "enabled": true,
+    "mode": "full",
+    "accessToken": {
+      "secret": "JWT_ACCESS_SECRET"
+    },
+    "refreshToken": {
+      "secret": "JWT_REFRESH_SECRET"
+    },
+    "sessionToken": {
+      "secret": "JWT_SESSION_SECRET"
+    }
+  },
+  "rateLimit": {
+    "enabled": true,
+    "strategy": "sliding-window"
+  },
+  "monitoring": {
+    "enabled": true
+  }
+}

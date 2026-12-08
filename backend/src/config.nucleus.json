@@ -1,0 +1,4125 @@
+{
+  "$id": "config.nucleus.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Nucleus Config",
+  "description": "Generated from NucleusConfigOptions interface in types.ts",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "JSON Schema reference"
+    },
+    "appId": {
+      "type": "string"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "development",
+        "production"
+      ]
+    },
+    "database": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "postgres"
+          ]
+        },
+        "pool": {
+          "type": "object",
+          "properties": {
+            "max": {
+              "type": "number"
+            },
+            "idleTimeoutMillis": {
+              "type": "number",
+              "description": "default 10"
+            },
+            "connectionTimeoutMillis": {
+              "type": "number",
+              "description": "default 30000"
+            },
+            "maxUses": {
+              "type": "number",
+              "description": "default 10000"
+            },
+            "statementTimeoutMs": {
+              "type": "number",
+              "description": "Ceiling of ONE statement on nucleus's pool, in ms (default 15000; 0 = off). Applied twice: as the connection's startup parameter (`options=-c statement_timeout=...`), and per transaction inside every unit of work with `set_config(..., true)` so it still holds behind a transaction-mode PgBouncer, which refuses or drops startup parameters."
+            },
+            "idleInTransactionTimeoutMs": {
+              "type": "number",
+              "description": "A transaction idle between statements longer than this is ended by PostgreSQL, so a crashed caller cannot hold row locks (default 60000 ms; 0 = off). Applied like `statementTimeoutMs`."
+            },
+            "applicationName": {
+              "type": "string",
+              "description": "`application_name` of every connection, as shown in `pg_stat_activity` (default: the `appId`)."
+            }
+          },
+          "description": "Connection-pool tuning for the single shared `pg` Pool. A multi-tenant deployment uses ONE pool for all tenant schemas (schema is switched per query), so `max` bounds the TOTAL connections one app instance holds — keep it well under Postgres `max_connections` divided by the number of instances to avoid \"53300 too many clients\". Idle connections are reaped after `idleTimeoutMillis`; acquiring a connection fails fast after `connectionTimeoutMillis` (surfacing exhaustion instead of hanging)."
+        },
+        "isMultiTenant": {
+          "type": "boolean"
+        },
+        "sortCollation": {
+          "type": "string",
+          "description": "Collation applied to text-column sorts, e.g. `tr-TR-x-icu`. Postgres' default collation on a `C`/`POSIX` database orders by BYTE, so an \"A-Z\" list is not alphabetical in any language with letters outside ASCII. Measured on a Turkish catalogue: `ALBITROL` sorted before `Airtide` (uppercase letters sort before lowercase), and every name starting with ç/ğ/ı/ö/ş/ü landed after `z`. The list looked sorted and was not — the worst kind of wrong, because nothing about it invites a second look. Set the ICU collation for the install's language (`tr-TR-x-icu`, `de-DE-x-icu`, ...) and every entity sort on a text column uses it. Unset (default) keeps the database's own collation, so existing installs do not change order under them. An unknown collation is refused at boot rather than applied — see the entity route."
+        },
+        "schemas": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "schemaPushTimeoutMs": {
+          "type": "number",
+          "description": "Deadline for the startup schema push (default 120000 ms). drizzle-kit's programmatic push can ask an interactive rename question when a new table and a database-only table appear in the same push. That prompt cannot be answered without a TTY and never settles, so without a deadline the pod hangs mid-boot with no output. On timeout the sync is abandoned with an explanatory error and the app keeps booting."
+        },
+        "allowDataLoss": {
+          "type": "boolean",
+          "description": "Gates destructive schema changes during the startup schema sync. When pushSchema detects data-loss DDL (dropped tables/columns, type narrowing), the sync for that schema is skipped with an error log unless this is true. Default: false."
+        },
+        "keepUndeclaredObjects": {
+          "type": "boolean",
+          "description": "Keeps every index, constraint and sequence the table model does not declare. Default: false. The startup push drops each one of them, and drizzle-kit does not count that as data loss, so `allowDataLoss: false` does not stop it. A host whose migrations create objects of their own (a partial unique index, a named check, a foreign key, a sequence) loses them on every boot and has them rebuilt after the push: a window without the rules, a re-validating scan per object, a sequence back at 1. With this on, those DROP statements are skipped with a warning naming them; the rest of the push runs as before. `allowDataLoss: true` lifts it. Declaring the objects in the model is still the way to an empty push; this is the guarantee for the one a migration adds and the model misses."
+        },
+        "migrations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The application's ordered, identified migrations (see src/Migrations, skill nucleus-migrations). Each one runs once per schema (main and every tenant), recorded in `<schema>.nucleus_migrations`; `phase: 'beforePush'` ones run before the schema push, the default `'afterPush'` ones after it. A failed migration skips the push of that schema and keeps `/health/ready` at 503. Objects declared in `objects` are never dropped by the push."
+        },
+        "retiredMigrations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Ids of migrations removed from `migrations` on purpose after they ran (a later migration dropped what they built). Their ledger rows stay as history; the boot no longer reports them as run by a newer build. An id may not be both declared and retired."
+        },
+        "migrationLockTimeoutMs": {
+          "type": "number",
+          "description": "Longest wait, in ms, for the advisory lock another process holds while it migrates (default 120000)."
+        },
+        "tenantResolution": {
+          "type": "string",
+          "enum": [
+            "subdomain",
+            "header",
+            "both"
+          ]
+        },
+        "tenantHeader": {
+          "type": "string"
+        },
+        "tenantHostHeader": {
+          "type": "string",
+          "description": "Header carrying the browser's host when the API sits behind a web tier (e.g. `x-forwarded-host`). Read ONLY when the socket peer is inside `rateLimit.trustedProxies`; from any other peer it is ignored and `Host` is used. The value resolves exactly like `Host`. Default: unset (`Host` only)."
+        },
+        "schemaSyncConcurrency": {
+          "type": "number",
+          "description": "Tenant schemas the startup sync pushes in parallel (default 4). A tenant schema whose table definition is unchanged since its last successful sync is skipped."
+        },
+        "directUrl": {
+          "type": "string",
+          "description": "ENV VAR NAME holding a direct Postgres URL (no transaction-mode pooler). Used only for DDL — the startup schema sync of the main and tenant schemas. Unset variable: falls back to `url` with a warning."
+        },
+        "sharedSchema": {
+          "type": "string",
+          "description": "Name of the main/control-plane schema. Takes precedence over schemas[0]; when both are unset the schema is \"main\"."
+        },
+        "defaultTrustedSources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "allowHeaderAuth": {
+                "type": "boolean"
+              },
+              "allowedIps": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "allowedServices": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "description": "Trusted-source rules applied to header-based tenant resolution when a tenant has no trustedSources of its own. Lets deployment-level services (e.g. a tenant-aware frontend sending x-service-id) use the tenant header against a full-mode IDP without per-tenant configuration."
+        }
+      }
+    },
+    "logging": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "type": "string",
+          "enum": [
+            "debug",
+            "info",
+            "warn",
+            "error",
+            "fatal"
+          ],
+          "description": "Minimum level emitted. Default: \"debug\" in development mode, \"info\" otherwise."
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Scope filter for tagged logs (see Logger scopes — e.g. \"authentication.*\", \"entity.crud\", \"middleware.request\"). Default: [\"*\"] (everything). Untagged logs always pass."
+        },
+        "prettyPrint": {
+          "type": "boolean",
+          "description": "Human-readable multi-line output. Default: true in development mode."
+        },
+        "colorize": {
+          "type": "boolean",
+          "description": "ANSI colors in output. Default: true in development mode."
+        },
+        "includeCallerInfo": {
+          "type": "boolean",
+          "description": "Include file:line caller info on each entry (adds overhead). Default: true in development mode."
+        },
+        "redactKeys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Extra context keys to redact in addition to the built-in sensitive-key list (password, token, secret, authorization, cookie, …). The same names are redacted as query parameters and in message text in request logs and audit rows, matched there as whole words: `ssn` catches `user_ssn` and `userSSN`, not `className`."
+        },
+        "requests": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Default: true"
+            },
+            "logArrival": {
+              "type": "boolean",
+              "description": "Also log an entry when the request arrives (debug level). Default: false."
+            },
+            "includeQuery": {
+              "type": "boolean",
+              "description": "Include the query string in request logs, with credential values (`token`, `access_token`, `code`, `password`, `apiKey`, …) replaced by `[REDACTED]` and their names kept. Default: true."
+            },
+            "slowThresholdMs": {
+              "type": "number",
+              "description": "Requests slower than this log at warn level with slow=true. Default: 3000."
+            },
+            "excludePaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Paths skipped entirely (exact match or trailing-* prefix). Default: [\"/health\"]."
+            }
+          },
+          "description": "Per-request access logging (scope: middleware.request). Every request logs completion with method, path, status, duration, requestId, userId, ip. 4xx → warn, 5xx → error."
+        }
+      }
+    },
+    "redis": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "type": "string"
+        },
+        "withDapr": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "stateStoreName": {
+          "type": "string"
+        },
+        "keyPrefix": {
+          "type": "string",
+          "description": "Global key prefix prepended to EVERY Redis key this app writes (sessions, roles, oauth, captcha, rate-limit, quota, monitoring — all of them). Lets many apps share one Redis instance without colliding: give each a unique prefix (e.g. \"poc_ab12cd:\"). Empty/unset = no prefix (default, unchanged). Resolved as an ENV-VAR NAME first (like url/host), falling back to the literal value: keyPrefix:\"REDIS_KEY_PREFIX\" uses process.env.REDIS_KEY_PREFIX if set, otherwise the string \"REDIS_KEY_PREFIX\" verbatim. In direct mode the prefix is applied natively by ioredis (covers every command); in Dapr mode it is prepended to each state key."
+        }
+      }
+    },
+    "authentication": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "full",
+            "consumer"
+          ],
+          "description": "\"full\"     → IDP mode: auth tables + auth routes + JWT middleware (default when enabled) \"consumer\" → Resource server mode: NO auth tables, NO auth routes, JWT-only middleware Required when authentication.enabled = true"
+        },
+        "ipGeolocation": {
+          "type": "boolean",
+          "description": "Resolve the login IP to country/city through the external ip-api.com service (feeds the \"new location\" security email and session rows). Default true. false = login makes no outbound call and the location fields stay empty."
+        },
+        "accountLinks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "table": {
+                "type": "string",
+                "description": "Table holding the person, as named in the schema tables."
+              },
+              "userColumn": {
+                "type": "string",
+                "description": "The column on it holding the id of that person's account."
+              }
+            },
+            "required": [
+              "table",
+              "userColumn"
+            ]
+          },
+          "description": "Tables whose rows stand for people who can sign in. A row modelling a person — an employee, a member, a student — is not the account they sign in with, and removing one left the other untouched. Measured on a live portal: deleting an employee from the admin panel took them out of the directory and left a login that still worked, and the nightly import removes leavers by exactly that path, so the people whose access most needed to end were the ones whose access ended least. Declaring the link makes removal close the account: it is deactivated and its sessions are ended, which stops password, magic-link, staff-number and SSO alike. The account row itself stays, because the audit log, the authorship of old articles and every read receipt point at it. Declaring none changes nothing."
+        },
+        "defaultRole": {
+          "type": "string",
+          "description": "Role name to assign automatically to every newly created user. Applied by the register, OAuth auto-create, invite, admin create-user and cohort bulk-create flows (the last two only when no `roleIds` are given) in the same request that inserts the user row — once. It is never re-granted on a later sign-in, so removing it from a user sticks. If the named role does not exist in the `roles` table, a warning is logged and user creation continues — default role assignment is non-fatal by design so a misconfiguration never blocks sign-up. Example: \"user-free\""
+        },
+        "defaultRoles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Role names to assign automatically to every newly created user — the list form of `defaultRole`, for the common case where a baseline account needs several roles (e.g. chat + knowledge + a spend cap). Merged with `defaultRole` rather than replacing it, so adding a list never silently revokes the role an installation has always granted. Each name is resolved independently and a missing one is skipped with a warning — one renamed role must not downgrade every new account. Settable at runtime through the config write-path (`PATCH /nucleus/config/authentication`), which is how the portal's \"roles for new SSO accounts\" panel writes it. Read per request, so a change applies on the next sign-up rather than the next deployment. Example: [\"vorion-chat-basic\", \"vorion-knowledge-manager\"]"
+        },
+        "idpUrl": {
+          "type": "string",
+          "description": "URL of the IDP service for consumer-mode services to call POST /auth/check. Required when mode=\"consumer\" and authorization.enabled=true for scope-based checks. Example: \"http://idp-api:9000\" or env var name \"IDP_URL\""
+        },
+        "cookieMaxAgeBufferSeconds": {
+          "type": "number"
+        },
+        "cookieDomain": {
+          "type": "string",
+          "description": "Cookie domain for cross-subdomain auth sharing. Set to env var name (e.g. \"COOKIE_DOMAIN\") or literal value (e.g. \".vorion.ai\"). Use leading dot to cover all subdomains: \".vorion.ai\""
+        },
+        "trustedAppOrigins": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Allow-list of frontend origins permitted to drive outbound email-link hosts via the `x-app-origin` / `Origin` / `x-forwarded-host` headers. The configured action redirect URL's own host is ALWAYS trusted; this adds extra hosts for multi-tenant deployments where tenants live on different subdomains. Exact hosts or `*.domain` wildcards, e.g. `[\"app.example.com\", \"*.tenants.example.com\"]`. SECURITY: a header origin that is not on this list (and not the configured URL's host) is ignored, preventing reset/magic-link/verify/invite link poisoning (token exfiltration via a spoofed host header)."
+        },
+        "tenantBinding": {
+          "type": "string",
+          "enum": [
+            "strict",
+            "lenient",
+            "off"
+          ],
+          "description": "H9 — signed tenant binding. In a schema-per-tenant deployment the active tenant is resolved from the request independently of the caller, so an access token minted for tenant A is otherwise structurally valid against tenant B. When enabled, tokens carry a signed `tenant` claim that the middleware checks against the resolved `x-tenant-schema`. 'lenient' (default) — enforce when the claim is present; allow legacy tokens without it (no flag-day logout; closes within the token TTL). 'strict' — require the claim whenever a tenant is resolved. 'off' — disable. Single-tenant deployments are unaffected in any mode."
+        },
+        "loginTicket": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Default false."
+            },
+            "ttlSeconds": {
+              "type": "number",
+              "description": "Lifetime of an unredeemed ticket in seconds. Default 60."
+            }
+          },
+          "description": "One-time login ticket: continue a session on another host (cookies are host-only and tokens tenant-bound, so a sign-up on `www` cannot simply carry its session to `<slug>.example.com`). Needs Redis in direct mode. When enabled, `POST /tenants/self-signup` answers with `loginTicket` (random, single use, bound to the new tenant and user, never logged) and `POST /auth/ticket/redeem { ticket }` on the tenant host mints the same session cookies login does. 410 used/expired, 403 another tenant's ticket."
+        },
+        "sessionHandoff": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Default false."
+            },
+            "ttlSeconds": {
+              "type": "number",
+              "description": "Lifetime of an unredeemed ticket in seconds. Default 60."
+            },
+            "purposes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The purposes a ticket may be issued for. Empty: nothing can be issued."
+            }
+          },
+          "description": "Session hand-off: a signed-in window hands a REAL second session to a surface without cookies (the Office add-in pane). Needs `login` and Redis in direct mode. `POST /auth/handoff/issue` (authenticated, 403 for an API key, a View-as or a hand-off session) returns a one-time ticket bound to a PKCE challenge; `POST /auth/handoff/redeem { ticket, verifier }` (public) mints the login session, login method `handoff:<purpose>`. 410 used, expired or wrong verifier, 403 account unavailable, 503 without an atomic store."
+        },
+        "demoSignIn": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Default false."
+            },
+            "secret": {
+              "type": "string",
+              "description": "Name of the environment variable holding the secret (at least 32 characters, distinct from the token secrets)."
+            },
+            "emailDomain": {
+              "type": "string",
+              "description": "The only e-mail domain a token may name, e.g. `demo.test`."
+            },
+            "denyRoles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Roles that can never sign in this way, checked after the account's roles are read (default none)."
+            }
+          },
+          "description": "DEMO AND DEVELOPMENT INSTALLATIONS ONLY. NEVER configure this on a customer or production installation: whoever holds the secret can sign in as any account of `emailDomain`. Opt-in sign-in by a signed, single-use link, so an operator or an automated browser can enter the seeded demo accounts without typing a password. Off (no route, 404) unless `enabled` is true. When on, `POST /auth/demo-sign-in { token }` mints the same session cookies login does. Token: `base64url(payload).base64url(HMAC-SHA256(secret, payload))`, payload `{ email, exp, nonce }`, made with `createDemoSignInToken` (nucleus-core-ts/server). It is refused unless the signature matches, `exp` is in the future and at most 15 minutes away, the e-mail belongs to `emailDomain`, the account exists and is usable, and the nonce was never used (Redis `SET NX`; no Redis means no sign-in). Every refusal is one generic 401 `demo_sign_in_refused`; the reason is only logged. Rate-limited like login."
+        },
+        "preventUserEnumeration": {
+          "type": "boolean",
+          "description": "L3 — when true, register / resend-verification / invite return a UNIFORM generic response whether or not the email already exists, so an attacker cannot enumerate registered accounts by diffing responses. Side effects (creating users, sending mail, cooldown/attempt limits) still run silently server-side. Default false (preserves the explicit \"email already registered\" / \"already verified\" responses). Enable for public sign-up."
+        },
+        "csrf": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "cookieName": {
+                  "type": "string"
+                },
+                "headerName": {
+                  "type": "string"
+                }
+              }
+            }
+          ],
+          "description": "L18 — double-submit-cookie CSRF protection for COOKIE-authenticated, state-changing requests (POST/PUT/PATCH/DELETE). Default off (cookies are already SameSite=Lax). When enabled, the middleware sets a readable `csrf_token` cookie and requires the client to echo it in an `x-csrf-token` header; requests authenticated via an Authorization header are exempt (not CSRF-able). `true` enables with defaults; pass an object to rename the cookie/header."
+        },
+        "passwordPolicy": {
+          "type": "object",
+          "properties": {
+            "minLength": {
+              "type": "number"
+            },
+            "maxLength": {
+              "type": "number"
+            },
+            "requireUppercase": {
+              "type": "boolean"
+            },
+            "requireLowercase": {
+              "type": "boolean"
+            },
+            "requireNumber": {
+              "type": "boolean"
+            },
+            "requireSpecialChar": {
+              "type": "boolean"
+            },
+            "specialChars": {
+              "type": "string"
+            },
+            "preventCommonPasswords": {
+              "type": "boolean"
+            },
+            "preventUserInfoInPassword": {
+              "type": "boolean"
+            },
+            "showStrengthIndicator": {
+              "type": "boolean"
+            }
+          }
+        },
+        "rememberMe": {
+          "type": "object",
+          "properties": {
+            "expiresIn": {
+              "type": "string",
+              "description": "e.g. `90d`, `1y`. Accepts s/m/h/d/w/M/y."
+            }
+          },
+          "description": "How long \"beni hatırla\" actually lasts. Without this the checkbox was decoration: the flag was stored on the session and nothing read it, so a person who ticked it was signed out on exactly the same schedule as one who did not — in practice after seven days, because that is when the refresh token expires whatever the session says. SECURITY. A long value here is a real trade: a stolen cookie stays usable for as long as it lasts, and on a shared or lost machine that is the whole point of the setting working against you. It does NOT bypass the other controls — the session can still be revoked from \"your devices\", a password reset still untrusts every device, and device-trust still gates an unrecognised machine. Unset keeps the ordinary lifetimes."
+        },
+        "accessToken": {
+          "$ref": "#/$defs/tokenConfig"
+        },
+        "refreshToken": {
+          "$ref": "#/$defs/tokenConfig"
+        },
+        "sessionToken": {
+          "$ref": "#/$defs/tokenConfig"
+        },
+        "login": {
+          "type": "object",
+          "properties": {
+            "route": {
+              "type": "string"
+            },
+            "rememberMe": {
+              "type": "boolean"
+            },
+            "isPublic": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "redirectUrl": {
+              "type": "string"
+            },
+            "identifierSources": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "table": {
+                    "type": "string"
+                  },
+                  "column": {
+                    "type": "string"
+                  },
+                  "userColumn": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "table",
+                  "column",
+                  "userColumn"
+                ]
+              },
+              "description": "Other things somebody may type instead of their email address. `users` carries an email and nothing else that names a person, so an installation whose people know themselves by a staff number cannot let them use it. Each entry names where that number lives: the table, the column somebody types, and the column on it holding the account's id. Email is always tried first, and declaring none changes nothing."
+            },
+            "captcha": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "lockout": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "maxAttempts": {
+                  "type": "number"
+                },
+                "duration": {
+                  "type": "string"
+                }
+              },
+              "description": "What a run of wrong passwords does to the account. Omitting this keeps the behaviour that shipped before it was a setting: five failures lock the account for thirty minutes. An installation that does not want automatic lockout says `{ enabled: false }`. This has to be declared HERE as well as on the route's own config: this is the type an installation actually writes, and a key missing from it cannot be set at all — the feature would compile, ship, and do nothing."
+            }
+          },
+          "required": [
+            "rememberMe",
+            "isPublic",
+            "enabled"
+          ]
+        },
+        "admin": {
+          "type": "object",
+          "properties": {
+            "createUser": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "route": {
+                  "type": "string"
+                },
+                "allowRoles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "assignableRoles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "passwordTools": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "setUserPasswordRoles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "setUserPasswordTargetRoles": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "description": "Bulk password rotation, and setting one account's password. Off unless asked for. An installation that imported everybody behind a single opening password needs the sweep; one that did not has no use for an irreversible endpoint, and a route that exists is a route that can be reached. `setUserPasswordRoles`: role names, besides godmins, allowed to call `set-user-password` (e.g. `['portal_admin']`). Empty by default, so only godmins can. A caller admitted this way can never reset a godmin, themselves, or an account holding a role that is neither theirs nor in `setUserPasswordTargetRoles`. `setUserPasswordTargetRoles`: roles the installation ranks below its delegated administrators (e.g. `['dealer', 'central_sales']`), which a role-admitted caller may reset although they do not hold them. The library cannot rank roles; without this list a `portal_admin` reaches only accounts whose roles are all their own. The godmin role never counts. `rotate-passwords` stays godmin-only."
+            },
+            "impersonate": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "description": "Viewing the product as another account. On by default. The route layer already honoured this key; it was missing from the type, so anything reading the config in a type-checked context could not see it."
+            }
+          }
+        },
+        "register": {
+          "type": "object",
+          "properties": {
+            "route": {
+              "type": "string"
+            },
+            "isPublic": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "showFirstName": {
+              "type": "boolean"
+            },
+            "showLastName": {
+              "type": "boolean"
+            },
+            "createProfileOnRegister": {
+              "type": "boolean"
+            },
+            "termsUrl": {
+              "type": "string"
+            },
+            "privacyUrl": {
+              "type": "string"
+            },
+            "emailVerification": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "provider": {
+                  "type": "string",
+                  "enum": [
+                    "gmail",
+                    "azure",
+                    "smtp"
+                  ]
+                },
+                "tokenExpiresIn": {
+                  "type": "string"
+                },
+                "redirectUrl": {
+                  "type": "string"
+                },
+                "resendCooldown": {
+                  "type": "string"
+                },
+                "maxResendAttempts": {
+                  "type": "number"
+                },
+                "templates": {
+                  "type": "object",
+                  "properties": {
+                    "verification": {
+                      "type": "object",
+                      "properties": {
+                        "subject": {
+                          "type": "string"
+                        },
+                        "htmlTemplatePath": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "welcome": {
+                      "type": "object",
+                      "properties": {
+                        "enabled": {
+                          "type": "boolean"
+                        },
+                        "subject": {
+                          "type": "string"
+                        },
+                        "htmlTemplatePath": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "required": [
+            "isPublic",
+            "enabled"
+          ]
+        },
+        "logout": {
+          "$ref": "#/$defs/authRoute"
+        },
+        "refresh": {
+          "$ref": "#/$defs/authRoute"
+        },
+        "passwordReset": {
+          "type": "object",
+          "properties": {
+            "route": {
+              "type": "string"
+            },
+            "isPublic": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "redirectUrl": {
+              "type": "string"
+            },
+            "email": {
+              "description": "Builds the reset e-mail's subject and body. Receives the link, the reader's `locale` (request body `locale`, else `Accept-Language`) and the account, so an application can send the mail in the reader's language. Without it the English \"Password Reset Request\" message is sent."
+            }
+          },
+          "required": [
+            "isPublic",
+            "enabled"
+          ]
+        },
+        "passwordChange": {
+          "$ref": "#/$defs/authRoute"
+        },
+        "passwordSet": {
+          "$ref": "#/$defs/authRoute"
+        },
+        "sessions": {
+          "type": "object",
+          "properties": {
+            "route": {
+              "type": "string"
+            },
+            "isPublic": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "maxActiveSessions": {
+              "type": "number"
+            },
+            "maxProofSessions": {
+              "type": "number",
+              "description": "Proof sessions (`nucleus.sessions.mint`) one account may hold at once; default 10, 0 = no cap."
+            },
+            "inactivityTimeout": {
+              "type": "string"
+            },
+            "allowMultipleDevices": {
+              "type": "boolean"
+            },
+            "trustNewDevices": {
+              "type": "boolean"
+            },
+            "notifyOnNewDevice": {
+              "type": "boolean"
+            },
+            "adminRoles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Roles that may list and revoke OTHER users' sessions (alongside godmin)."
+            },
+            "approvalRedirectUrl": {
+              "type": "string"
+            },
+            "deviceTrust": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "tokenExpiresIn": {
+                  "type": "string"
+                },
+                "cookieName": {
+                  "type": "string"
+                },
+                "cookiePrefix": {
+                  "type": "string",
+                  "enum": [
+                    "",
+                    "__Secure-",
+                    "__Host-"
+                  ]
+                },
+                "sameSite": {
+                  "type": "string",
+                  "enum": [
+                    "Strict",
+                    "Lax"
+                  ]
+                },
+                "onUnidentifiable": {
+                  "type": "string",
+                  "enum": [
+                    "require_approval",
+                    "deny"
+                  ]
+                },
+                "approvalMethods": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "description": "Remembered-device trust (opt-in). Server-issued hashed device token replaces the spoofable UA fingerprint as the \"known device\" anchor for new-device approval. Never replaces authentication. See docs/superpowers/specs/2026-07-07-device-trust-design.md."
+            }
+          },
+          "required": [
+            "isPublic",
+            "enabled"
+          ]
+        },
+        "magicLink": {
+          "type": "object",
+          "properties": {
+            "route": {
+              "type": "string"
+            },
+            "verifyRoute": {
+              "type": "string"
+            },
+            "isPublic": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "expiresIn": {
+              "type": "string"
+            },
+            "redirectUrl": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "isPublic",
+            "enabled"
+          ]
+        },
+        "webauthn": {
+          "type": "object",
+          "properties": {
+            "route": {
+              "type": "string"
+            },
+            "isPublic": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "rpName": {
+              "type": "string"
+            },
+            "rpID": {
+              "type": "string"
+            },
+            "expectedOrigins": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "challengeTtl": {
+              "type": "string"
+            },
+            "userVerification": {
+              "type": "string",
+              "enum": [
+                "preferred",
+                "required",
+                "discouraged"
+              ],
+              "description": "User-verification (PIN/biometric) policy. Default 'preferred'. Set 'required' to mandate and enforce UV (stronger; excludes authenticators that cannot do user verification)."
+            }
+          },
+          "required": [
+            "enabled"
+          ]
+        },
+        "me": {
+          "type": "object",
+          "properties": {
+            "route": {
+              "type": "string"
+            },
+            "isPublic": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "includeProfile": {
+              "type": "boolean"
+            },
+            "includeAddresses": {
+              "type": "boolean"
+            },
+            "includePhones": {
+              "type": "boolean"
+            },
+            "includeFiles": {
+              "type": "boolean"
+            },
+            "includeRoles": {
+              "type": "boolean"
+            }
+          }
+        },
+        "invite": {
+          "type": "object",
+          "properties": {
+            "route": {
+              "type": "string"
+            },
+            "isPublic": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "tokenExpiresIn": {
+              "type": "string"
+            },
+            "redirectUrl": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "enabled"
+          ]
+        },
+        "emailVerification": {
+          "type": "object",
+          "properties": {
+            "route": {
+              "type": "string"
+            },
+            "resendRoute": {
+              "type": "string"
+            },
+            "isPublic": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "enabled"
+          ]
+        },
+        "captcha": {
+          "type": "object",
+          "properties": {
+            "route": {
+              "type": "string"
+            },
+            "isPublic": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "math",
+                "image",
+                "puzzle",
+                "text"
+              ]
+            },
+            "difficulty": {
+              "type": "string",
+              "enum": [
+                "easy",
+                "medium",
+                "hard"
+              ]
+            },
+            "expiresIn": {
+              "type": "string"
+            },
+            "maxAttempts": {
+              "type": "number"
+            },
+            "caseSensitive": {
+              "type": "boolean"
+            },
+            "rateLimit": {
+              "type": "object",
+              "properties": {
+                "maxGeneratePerMinute": {
+                  "type": "number"
+                },
+                "maxGeneratePerHour": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "required": [
+            "enabled"
+          ]
+        },
+        "oauth": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "basePath": {
+              "type": "string"
+            },
+            "successRedirectUrl": {
+              "type": "string"
+            },
+            "errorRedirectUrl": {
+              "type": "string"
+            },
+            "allowAccountLinking": {
+              "type": "boolean"
+            },
+            "autoCreateUser": {
+              "type": "boolean"
+            },
+            "sendInviteOnCreate": {
+              "type": "boolean"
+            },
+            "stateTtlSeconds": {
+              "type": "number"
+            },
+            "profileSync": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "syncOnEveryLogin": {
+                  "type": "boolean"
+                },
+                "createProfileIfMissing": {
+                  "type": "boolean"
+                },
+                "mappings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "claim": {
+                        "type": "string"
+                      },
+                      "target": {
+                        "type": "string",
+                        "description": "Destination column, \"users.x\" or \"profiles.x\", in either spelling (`entra_roles` or `entraRoles`). Never a row's identity, the god flag or an auth secret (`id`, `user_id`, `is_god`, `password_hash`, …), nor the login identity and trust state of `users` (`email`, `email_verified`, `verified_at`, `is_locked`, `locked_until`, `failed_login_attempts`, …): boot fails on one, as it does on a column that does not exist."
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": [
+                          "graph",
+                          "token"
+                        ]
+                      },
+                      "overwrite": {
+                        "type": "boolean"
+                      },
+                      "list": {
+                        "type": "boolean",
+                        "description": "Keep the whole claim as a list (Entra app `roles`) instead of its first element. Blank entries and duplicates are dropped, provider order is kept. The column must hold a list (text[] or jsonb), and every mapping that writes it must be a list too (checked at boot). A missing or empty claim keeps the stored list, except on a `source: \"token\"` mapping when the sign-in carries an ID token (`iss` and `aud`): Entra omits `roles` for a user who holds none, so the list is written as [] and a revoked last role is cleared, unless the token names the claim in `_claim_names` (Entra overage, a user in more than 200 groups). An overage writes nothing: a later mapping of the column may still write it, else the stored list is kept, possibly stale — it is the list of the last token that carried the claim, so a group removed while the user stays over the limit is not removed."
+                      },
+                      "pinned": {
+                        "type": "boolean",
+                        "description": "Write the column on every sync that yields a value, even when it is unchanged, so it always travels with the rest of that sign-in's update."
+                      },
+                      "ownerTarget": {
+                        "type": "string",
+                        "description": "List mappings only: a column that receives the signed-in user's id whenever the list is written. It must be on the same table as `target`, must not be any mapping's target or a protected column, may stamp only this one list, and every mapping that writes this list must name it. Checked at boot."
+                      }
+                    },
+                    "required": [
+                      "claim",
+                      "target"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "mappings"
+              ],
+              "description": "Copy provider profile attributes onto users/profiles columns on login. The Graph `$select` list is DERIVED from these mappings — writing the field list twice means the two copies drift, and the failure is silent (the column just stays empty). `claim` supports dotted paths into nested objects, e.g. \"onPremisesExtensionAttributes.extensionAttribute11\". When two mappings target the same column, the FIRST that yields a non-empty value wins, even when that value is already stored — that is how \"use attribute 11, or 10 when it is blank\" is expressed. A claim the provider does not return never blanks a column, except a `source: \"token\"` list on a sign-in that carries an ID token, which is written as [], unless the token names the claim in `_claim_names` (Entra overage). A host can take over resolution, and the Graph field list, with `configureProfileSync` from `nucleus-core-ts` or `nucleus-core-ts/server`."
+            },
+            "providers": {
+              "type": "object",
+              "properties": {
+                "google": {
+                  "$ref": "#/$defs/oauthProvider"
+                },
+                "github": {
+                  "$ref": "#/$defs/oauthProvider"
+                },
+                "microsoft": {
+                  "type": "object",
+                  "properties": {
+                    "clientId": {
+                      "type": "string"
+                    },
+                    "clientSecret": {
+                      "type": "string"
+                    },
+                    "redirectUri": {
+                      "type": "string"
+                    },
+                    "tenantId": {
+                      "type": "string"
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "extraAuthParams": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "clientId",
+                    "clientSecret",
+                    "redirectUri"
+                  ]
+                },
+                "discord": {
+                  "$ref": "#/$defs/oauthProvider"
+                },
+                "facebook": {
+                  "$ref": "#/$defs/oauthProvider"
+                },
+                "twitter": {
+                  "$ref": "#/$defs/oauthProvider"
+                },
+                "apple": {
+                  "$ref": "#/$defs/oauthProvider"
+                },
+                "custom": {
+                  "type": "object",
+                  "properties": {
+                    "clientId": {
+                      "type": "string"
+                    },
+                    "clientSecret": {
+                      "type": "string"
+                    },
+                    "redirectUri": {
+                      "type": "string"
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "authorizationUrl": {
+                      "type": "string"
+                    },
+                    "tokenUrl": {
+                      "type": "string"
+                    },
+                    "userInfoUrl": {
+                      "type": "string"
+                    },
+                    "extraAuthParams": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "clientId",
+                    "clientSecret",
+                    "redirectUri",
+                    "authorizationUrl",
+                    "tokenUrl"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "apiKeys": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "route": {
+              "type": "string"
+            },
+            "keyPrefix": {
+              "type": "string",
+              "enum": [
+                "nk_live",
+                "nk_test"
+              ]
+            },
+            "maxKeysPerUser": {
+              "type": "number"
+            },
+            "defaultExpiresIn": {
+              "type": "string"
+            },
+            "allowApplicationKeys": {
+              "type": "boolean"
+            },
+            "preventApiKeyManagement": {
+              "type": "boolean"
+            },
+            "godminDelegationSince": {
+              "type": "string",
+              "description": "ISO-8601 UTC instant. A key created at or after it, whose owner holds an ACTIVE `godmin` assignment, also carries the existing, active, non-godmin roles it lists and their claims. Never `godmin`. Absent or invalid = off (the key is its owner's own grants only)."
+            },
+            "godminGrantsEveryClaim": {
+              "type": "boolean",
+              "description": "A key whose owner holds an ACTIVE `godmin` assignment may carry any active claim it lists, on any key whenever made, without a role behind it (unscoped unless a basis role scopes it). Never `godmin`; the key's list stays its ceiling. Absent = off."
+            }
+          }
+        },
+        "serviceAccounts": {
+          "type": "object",
+          "properties": {
+            "profiles": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "emailTemplate": {
+                    "type": "string",
+                    "description": "The account's e-mail with a `{slug}` placeholder in its local part, e.g. `gateway.{slug}@vorionai.com`. The local part keeps room for a slug within 64 characters, and no two profiles may have templates that can spell the same address. Registration, password reset, magic link, invite and the OAuth merge refuse the addresses this pattern describes."
+                  },
+                  "emailDomainAllowList": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The domains an account of this profile may live on (lower case, no `@`). The template's domain must be one."
+                  },
+                  "role": {
+                    "type": "string",
+                    "description": "The one role the account holds, created when missing. Never godmin, admin, super_admin or superadmin, a default role, an administration role list (sessions, integrations, secrets) or the role of another profile."
+                  },
+                  "claims": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The exact claim actions that role may hold; each must exist in the claims catalog. Never empty, never a wildcard (`*`)."
+                  },
+                  "keys": {
+                    "type": "object",
+                    "properties": {
+                      "maxPerAccount": {
+                        "type": "number",
+                        "description": "Live keys one account may hold at once, 1-10 (default 2). Counted after the mint's revocations."
+                      },
+                      "defaultExpiryDays": {
+                        "type": "number",
+                        "description": "Days a minted key lives, 1-3650 (default 90)."
+                      }
+                    },
+                    "description": "Key limits of one account."
+                  },
+                  "displayName": {
+                    "type": "object",
+                    "properties": {
+                      "maxLength": {
+                        "type": "number",
+                        "description": "Longest accepted name, 1-200 (default 120)."
+                      },
+                      "pattern": {
+                        "type": "string",
+                        "description": "A regular expression the whole name must match."
+                      }
+                    },
+                    "description": "What `displayName` of the PUT body must look like."
+                  }
+                },
+                "required": [
+                  "emailTemplate",
+                  "emailDomainAllowList",
+                  "role",
+                  "claims"
+                ]
+              },
+              "description": "Profiles by name (lower case letters, digits and `-`). The caller names one in the path."
+            }
+          },
+          "description": "Service accounts: users an in-cluster service opens and keeps by itself, with no person behind them (`PUT|GET /auth/service-accounts/:profile/:slug` and its `keys`, `disable`, `enable` routes). Off unless this option is set. The routes have no session: the caller presents the shared service token in `x-internal-identity-token` (the `IDENTITY_INTERNAL_TOKEN` env, the one `POST /notifications/send/service` takes), 503 `not_configured` while there is none or no usable profile, 403 `forbidden` for a missing or wrong one. It also needs `apiKeys.enabled`: a service account is used through an API key. A PROFILE is the whole of what a service may create: the e-mail pattern, the one role and the exact claims that role may hold, and the key limits. Anything outside it answers 409 `profile_violation`. See `.claude/skills/nucleus-authentication/service-accounts.md`."
+        },
+        "emailExemptDomains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cohorts": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "basePath": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "autoResetOnRejection": {
+          "type": "boolean"
+        },
+        "requireSignatureByDefault": {
+          "type": "boolean"
+        },
+        "diffTrackingEnabled": {
+          "type": "boolean"
+        },
+        "endpoints": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "basePath": {
+              "type": "string"
+            }
+          }
+        },
+        "flowEndpoints": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "basePath": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "integrations": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "basePath": {
+          "type": "string",
+          "description": "Route prefix for the run/test/preview endpoints. Default: `/integrations`."
+        },
+        "adminRoles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Roles allowed to configure sources and start runs, alongside godmin. A run writes to arbitrary entities, so this is effectively an administrative grant; empty means godmin only."
+        },
+        "maxRecordsPerRun": {
+          "type": "number",
+          "description": "Ceiling on records held for one run. A run assembles everything before it writes anything — that is what makes it atomic — so the ceiling is real memory, and exceeding it fails the run instead of the process. Default: 50000."
+        },
+        "maxConcurrentFanout": {
+          "type": "number",
+          "description": "Concurrent child requests when an endpoint fans out over another endpoint's records (one call per parent row). Default: 4 — deliberately low, because the far side is somebody else's production API."
+        },
+        "retainPreImagesFor": {
+          "type": "string",
+          "description": "How long a SUCCEEDED run stays revertible. Before-images are kept for this long; after it, the run reports that it can no longer be undone rather than offering a button that quietly does nothing. Default: `30d`."
+        },
+        "requestTimeoutMs": {
+          "type": "number",
+          "description": "Fallback per-request timeout when a source doesn't set its own. Default: 30000."
+        },
+        "realtimeTopicPrefix": {
+          "type": "string",
+          "description": "Prefix for the realtime topic a run publishes progress on. Default: `integrations`."
+        },
+        "schedulesEnabled": {
+          "type": "boolean",
+          "description": "Whether mappings that carry a schedule actually run on it. Default: true. Off is for an environment that shares a database with production and must not import on its own — a staging copy that fired the same nightly job would write the same rows twice from two places."
+        }
+      },
+      "description": "Pulls data from third-party HTTP APIs into this app's own entities. An operator registers a source (base URL + credentials), the endpoints on it, and a mapping from each endpoint's response onto a target entity. A run then fetches, maps, validates and writes — as ONE database transaction, so a run either lands completely or leaves nothing behind. The source's address carries no scheme requirement: `http://` to a service in the same cluster is as valid as `https://` to the public internet."
+    },
+    "notification": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "channels": {
+          "type": "object",
+          "properties": {
+            "portal": {
+              "type": "boolean"
+            },
+            "email": {
+              "type": "boolean"
+            },
+            "telegram": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "botToken": {
+                  "type": "string",
+                  "description": "Telegram Bot API token. Env var name or literal value."
+                },
+                "chatId": {
+                  "type": "string",
+                  "description": "Chat ID the bot delivers notifications to. Env var name or literal value."
+                },
+                "timeoutMs": {
+                  "type": "number",
+                  "description": "Request timeout in ms (default: 10000)"
+                }
+              },
+              "description": "Delivers notifications to a Telegram chat via the Bot API."
+            },
+            "webhook": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "Webhook endpoint URL. Env var name or literal value."
+                },
+                "headers": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Extra headers sent with every webhook request. Values are env-var-name-or-literal."
+                },
+                "timeoutMs": {
+                  "type": "number",
+                  "description": "Request timeout in ms (default: 10000)"
+                }
+              },
+              "description": "Delivers notifications as a JSON POST to an HTTP(S) endpoint."
+            }
+          }
+        },
+        "defaultChannel": {
+          "type": "string",
+          "enum": [
+            "portal",
+            "email",
+            "telegram",
+            "webhook"
+          ]
+        },
+        "templateVariables": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "endpoints": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "basePath": {
+              "type": "string"
+            },
+            "sendRoles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Roles allowed to call the privileged send endpoints (`POST /send`, `POST /email`) alongside godmin — typically an app's own admin role. Empty means godmin only."
+            },
+            "serviceToken": {
+              "type": "string",
+              "description": "Shared secret of an in-cluster service that sends notifications with no user session (`POST /send/service`, presented as the `x-internal-identity-token` header): the same validation, delivery and report as `POST /send`, plus an audit row. Falls back to the `IDENTITY_INTERNAL_TOKEN` env, read per request; with neither, the route answers 503."
+            }
+          }
+        }
+      }
+    },
+    "chat": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "moderatorRoles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Roles allowed to delete ANY message (alongside godmin). Deletion is otherwise sender-only, which left an operator with no way to act on an HR/legal request or remove content they are accountable for. Empty (the default) keeps it godmin-only."
+        },
+        "basePath": {
+          "type": "string",
+          "description": "Base path for chat REST routes (default: \"/chat\")"
+        },
+        "groupsEnabled": {
+          "type": "boolean",
+          "description": "Enable group conversations in addition to 1:1 direct chats (default: true)"
+        },
+        "maxGroupParticipants": {
+          "type": "number",
+          "description": "Max participants allowed in a group conversation (default: 256)"
+        },
+        "maxMessageLength": {
+          "type": "number",
+          "description": "Max message length in characters (default: 8000)"
+        },
+        "editingEnabled": {
+          "type": "boolean",
+          "description": "Allow senders to edit their messages after sending (default: true)"
+        },
+        "deletionEnabled": {
+          "type": "boolean",
+          "description": "Allow senders to delete their messages (default: true)"
+        },
+        "typingIndicators": {
+          "type": "boolean",
+          "description": "Broadcast typing indicators over the realtime channel (default: true)"
+        },
+        "readReceipts": {
+          "type": "boolean",
+          "description": "Broadcast read receipts to other participants (default: true)"
+        },
+        "presence": {
+          "type": "boolean",
+          "description": "Broadcast online/offline presence for chat participants (default: true)"
+        },
+        "realtimeTopicPrefix": {
+          "type": "string",
+          "description": "Realtime topic prefix for chat events (default: \"chat\")"
+        },
+        "messagePageSize": {
+          "type": "number",
+          "description": "Number of messages returned per history page (default: 50)"
+        },
+        "attachments": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "maxPerMessage": {
+              "type": "number",
+              "description": "Max attachments allowed per message (default: 10)"
+            },
+            "maxFileSizeBytes": {
+              "type": "number",
+              "description": "Max attachment size in bytes (default: inherits storage.maxFileSizeBytes)"
+            },
+            "allowedMimeTypes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Allowed attachment mime types (default: inherits storage.allowedMimeTypes)"
+            }
+          },
+          "description": "File attachment settings. Requires storage.enabled && storage.cdn.enabled."
+        },
+        "allowApiKeys": {
+          "type": "boolean",
+          "default": true,
+          "description": "Let API-key callers use the chat routes. False answers 403 on every chat route, presence included."
+        }
+      }
+    },
+    "authorization": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "autoSeedClaims": {
+          "type": "boolean"
+        },
+        "requireClaimSpecificity": {
+          "type": "boolean",
+          "description": "L7 — when true, a claim must name at least `method.entity` (two segments) to grant entity-level access. Without it, a bare single-segment claim like `get` is treated as a prefix and grants EVERY entity for that method. Leave false (default) to keep the existing prefix behaviour; enable to harden against accidental over-broad claim grants. Godmin roles always bypass."
+        },
+        "enforceFieldWriteClaims": {
+          "type": "boolean",
+          "description": "H4 — per-field WRITE-claim enforcement (default TRUE). When enabled, the entity write routes (POST/PUT/PATCH + bulk) evaluate FIELD-level write claims (e.g. `put.users.name`) and filter the write payload to only the columns the caller is actually allowed to write, mirroring the read path's field filtering. This is ADDITIVE: a caller holding the full entity claim (`put.users`) still writes every (non-deny-listed) column unchanged; it only newly grants field-scoped callers the ability to write exactly their claimed fields (previously they were denied write entirely). Godmin and the H5/H7 mass-assignment deny-list still apply. Set false to keep the pre-H4 behaviour (entity-claim-only writes, no field granularity)."
+        },
+        "jwtClaimsMode": {
+          "type": "string",
+          "enum": [
+            "embed",
+            "resolve"
+          ],
+          "description": "How claims are delivered to services: - \"embed\": Claims embedded directly in JWT payload (default, simple but token grows with claims count) - \"resolve\": Only roles in JWT + claimsVersion. Claims cached in shared Redis. Consumer services resolve claims from Redis using role names. Keeps JWT small."
+        },
+        "claimsCachePrefix": {
+          "type": "string",
+          "description": "Redis key prefix for role→claims cache. Default: \"nucleus:claims\" Used when jwtClaimsMode = \"resolve\"."
+        },
+        "skipTables": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "skipColumns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "excludedPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Use `publicPaths` to make a path public. Kept for config back-compat only."
+        },
+        "publicPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "godminEmail": {
+          "type": "string"
+        },
+        "godminPassword": {
+          "type": "string"
+        },
+        "externalEntities": {
+          "type": "array",
+          "description": "Entity definitions from external consumer services",
+          "items": {
+            "$ref": "table.schema.json"
+          }
+        },
+        "seed": {
+          "type": "object",
+          "properties": {
+            "roles": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            },
+            "claims": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "action",
+                  "path",
+                  "method"
+                ]
+              }
+            },
+            "roleClaimAssignments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string"
+                  },
+                  "claims": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "scope": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role",
+                  "claims"
+                ]
+              }
+            }
+          },
+          "description": "Project-specific seed data for roles, claims, and role-claim assignments. Runs AFTER autoSeedClaims (entity-based) and godmin setup. Idempotent — existing items are skipped, only missing ones are created/assigned."
+        },
+        "endpointDiscovery": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "runOnBoot": {
+              "type": "boolean",
+              "description": "Run discovery at boot (default true when enabled)."
+            },
+            "services": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Stable prefix for this service's claim actions (e.g. \"agent\")."
+                  },
+                  "baseUrl": {
+                    "type": "string",
+                    "description": "Base URL reachable from the IDP (e.g. \"http://vorion-agent:8000\")."
+                  },
+                  "openapi": {
+                    "type": "string",
+                    "description": "OpenAPI document path (default \"/openapi.json\")."
+                  },
+                  "exclude": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Path globs to skip, e.g. [\"/health\",\"/api/v1/internal/*\"]."
+                  }
+                },
+                "required": [
+                  "id",
+                  "baseUrl"
+                ]
+              }
+            },
+            "trigger": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "basePath": {
+                  "type": "string"
+                }
+              },
+              "description": "godmin-only on-demand re-discovery endpoint."
+            },
+            "token": {
+              "type": "string",
+              "description": "Shared secret that lets the reverse proxy fetch `/authorization/route-manifest` without a user session (presented as the `x-discovery-token` header). Godmin callers are always allowed. Falls back to the `NUCLEUS_DISCOVERY_TOKEN` env."
+            },
+            "guardReadToken": {
+              "type": "string",
+              "description": "Shared secret of an in-cluster SERVICE that reads one user's ClaimGuards on that user's behalf (`GET /authorization/guards/service?userId=`, presented as the `x-internal-identity-token` header), for calls the service makes with no session of the user: a scheduled job, a queued run. The route also takes the `x-discovery-token` above. Falls back to the `IDENTITY_INTERNAL_TOKEN` env. While no discovery token is configured the route answers 503: guards are not enforced by the proxy either."
+            }
+          },
+          "description": "Auto-discover the endpoints of EXTERNAL (non-nucleus) services from their OpenAPI documents and seed a claim per endpoint, so a nucleus IDP can protect 500+ routes across other services (e.g. FastAPI) with the same role/claim model without hand-writing claims. Full (IDP) mode only. Discovered claim actions are `{serviceId}.{tag}.{operationId}` (idempotent on action; removed endpoints are DEACTIVATED, not deleted). Enforcement happens at the reverse proxy via `HttpProxyTarget.authorize` (see nucleus-core-ts/proxy) consuming the `/authorization/route-manifest` this produces. `serviceId` must not be an HTTP-method word (get/post/put/…)."
+        },
+        "claimGuards": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Key template, e.g. `token_spent_today:{userId}` or a global `feature_flag_x`."
+              },
+              "value": {
+                "type": "string",
+                "enum": [
+                  "int",
+                  "boolean",
+                  "string"
+                ],
+                "description": "Declared value type: drives parsing, valid operators, and threshold parsing."
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ]
+          },
+          "description": "ClaimGuards — generic, config-driven claim invalidation. Each entry defines a comparable key in the shared Redis/Dapr state and seeds a claim (action = the name up to the first `{`). At assignment time godmin attaches a condition to the guard-claim and selects the claims to invalidate when it holds (`role_claims.scope` JSON `{op,value,invalidates}`); at runtime nucleus reads the key, evaluates the condition, and drops the listed claims. The APP writes the key values. nucleus names no metric/endpoint/window — in Vorion this surfaces as a quota. See docs/specs/2026-07-04-claim-guards-design.md."
+        }
+      }
+    },
+    "audit": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "suppressReasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Reason summaries that must NOT be persisted to `audit_logs` (still emitted at debug level). Defaults to the routine credential-absence/expiry reasons that flood the table when logged-out clients poll protected endpoints (e.g. \"No session token\", \"Session expired\"). These carry no actor identity and no attack signal. Set to `[]` to capture everything (legacy behavior), or override with your own list. Genuine security failures (forged/revoked token, tenant mismatch, invalid API key, login failures, all data changes) are never in the default set and always persist."
+        },
+        "minSeverity": {
+          "type": "string",
+          "description": "Minimum severity that gets persisted; rows below it are dropped. Default `'info'` (persist everything). Raise to `'medium'` for a security-only log that excludes routine reads and successful logins."
+        },
+        "dedup": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "windowSeconds": {
+              "type": "number",
+              "description": "Dedup window in seconds (default 60)."
+            }
+          },
+          "description": "Collapse repeated identical auth/anomaly failures (same IP + reason + actor) within a time window into a single row whose `occurrence_count` grows, instead of one row per attempt. Off by default. Protects against a misbehaving client or a brute-force storm bloating the table."
+        }
+      }
+    },
+    "backup": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "basePath": {
+          "type": "string"
+        },
+        "storagePath": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "json"
+          ]
+        },
+        "maxBackups": {
+          "type": "number"
+        },
+        "allowRestore": {
+          "type": "boolean"
+        },
+        "excludeTables": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "encryptionKey": {
+          "type": "string",
+          "description": "L20 — env var NAME holding the AES-256-GCM key used to encrypt backups at rest (resolved via process.env, falling back to the literal value). When set, new backups are encrypted; legacy plaintext backups still restore. Restoring an encrypted backup requires the same key."
+        },
+        "schedule": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "cron": {
+              "type": "string",
+              "description": "Standard five-field cron: `minute hour day-of-month month day-of-week`, with `*`, values, `a-b` ranges, `/step`, comma lists, three-letter names (`MON`, `JAN`) and the `@daily` family of macros. All five fields are honoured. They were not always: the previous evaluator read only minute and hour, so `0 3 * * 0` — Sundays at 03:00 — ran every night. An expression that cannot be read falls back to `0 2 * * *` and logs an error. Refusing to schedule would be worse: the old evaluator ran anything it did not understand every 24h, so a deployment with an exotic expression was being backed up, and silently stopping that trades a backup at the wrong hour for no backup at all."
+            },
+            "retentionDays": {
+              "type": "number"
+            },
+            "timeZone": {
+              "type": "string",
+              "description": "IANA time zone the cron expression is read in, e.g. `Europe/Istanbul`. Defaults to UTC. Previously the container's own clock decided, which meant the configured hour and the operator's hour were different numbers with nothing saying so."
+            }
+          }
+        }
+      }
+    },
+    "entities": {
+      "type": "array",
+      "description": "Entity/table definitions",
+      "items": {
+        "$ref": "table.schema.json"
+      }
+    },
+    "gracefulShutdown": {
+      "type": "boolean",
+      "description": "Register SIGTERM/SIGINT handlers that drain the DB pool + Redis and stop background timers before exiting (default true). Set false when the Nucleus plugin is embedded in a host app that owns process lifecycle. Cleanup also runs on Elysia `onStop` regardless of this flag."
+    },
+    "security": {
+      "type": "object",
+      "properties": {
+        "disableDefaultHeaders": {
+          "type": "boolean",
+          "description": "Disable the default security response headers entirely."
+        },
+        "hstsMaxAge": {
+          "type": "number",
+          "description": "HSTS max-age in seconds (default 15552000 = 180d; 0 disables HSTS)."
+        },
+        "maxRequestBodyBytes": {
+          "type": "number",
+          "description": "L14 — maximum request body size in bytes. When set, the middleware rejects a request whose `Content-Length` exceeds it with 413 BEFORE the body is buffered/parsed, so an oversized multipart upload can't be fully read into memory (DoS). Default unset (no limit). Set this to at least your largest expected upload (≈ storage.maxFileSizeBytes × maxFiles + overhead). For full protection against chunked/Content-Length-less bodies, also set the host's `Bun.serve({ maxRequestBodySize })`."
+        }
+      },
+      "description": "Baseline security response headers (nosniff, X-Frame-Options, Referrer-Policy, HSTS)."
+    },
+    "rateLimit": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "strategy": {
+          "type": "string",
+          "enum": [
+            "sliding-window",
+            "fixed-window",
+            "token-bucket"
+          ]
+        },
+        "keyPrefix": {
+          "type": "string"
+        },
+        "trustedProxies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Trusted reverse-proxy / load-balancer IPs or CIDRs. Required for correct per-client rate limiting when the app runs behind a proxy: only then is `X-Forwarded-For` honored (otherwise it is IGNORED and the socket peer is used, to prevent IP spoofing of the rate-limit key). e.g. `[\"10.0.0.0/8\", \"172.16.0.0/12\"]`."
+        },
+        "failClosed": {
+          "type": "boolean",
+          "description": "Behaviour when the Redis backend errors (NOT a missing key). `true` = fail closed for all categories; `false` = fail open for all. Default: fail CLOSED for `auth` routes only (so a Redis outage cannot open a brute-force window on login/register/reset/magic-link), fail open elsewhere."
+        },
+        "authRoutes": {
+          "type": "object",
+          "properties": {
+            "window": {
+              "type": "string"
+            },
+            "max": {
+              "type": "number"
+            },
+            "login": {
+              "$ref": "#/$defs/rateLimitRule"
+            },
+            "register": {
+              "$ref": "#/$defs/rateLimitRule"
+            },
+            "passwordReset": {
+              "$ref": "#/$defs/rateLimitRule"
+            },
+            "passwordResetConfirm": {
+              "$ref": "#/$defs/rateLimitRule",
+              "description": "`POST {passwordReset.route}/confirm`; its own bucket (default 10 per hour, 15 minute block)."
+            },
+            "magicLink": {
+              "$ref": "#/$defs/rateLimitRule"
+            }
+          }
+        },
+        "publicRoutes": {
+          "type": "object",
+          "properties": {
+            "window": {
+              "type": "string"
+            },
+            "max": {
+              "type": "number"
+            }
+          }
+        },
+        "privateRoutes": {
+          "type": "object",
+          "properties": {
+            "window": {
+              "type": "string"
+            },
+            "max": {
+              "type": "number"
+            }
+          }
+        },
+        "byIp": {
+          "type": "boolean"
+        },
+        "byUserId": {
+          "type": "boolean"
+        },
+        "byEndpoint": {
+          "type": "boolean"
+        },
+        "skipSuccessfulRequests": {
+          "type": "boolean"
+        },
+        "headers": {
+          "type": "object",
+          "properties": {
+            "remaining": {
+              "type": "string"
+            },
+            "reset": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "string"
+            }
+          }
+        },
+        "whitelist": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "blacklist": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "monitoring": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "system": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "collectInterval": {
+              "type": "string"
+            },
+            "metrics": {
+              "type": "object",
+              "properties": {
+                "cpu": {
+                  "type": "boolean"
+                },
+                "memory": {
+                  "type": "boolean"
+                },
+                "disk": {
+                  "type": "boolean"
+                },
+                "network": {
+                  "type": "boolean"
+                },
+                "process": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "application": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "metrics": {
+              "type": "object",
+              "properties": {
+                "requests": {
+                  "type": "boolean"
+                },
+                "responseTime": {
+                  "type": "boolean"
+                },
+                "errors": {
+                  "type": "boolean"
+                },
+                "rateLimits": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "groups": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Group name, the key in the snapshot (`pub`, `floor`, `console`...). Unique; `other` is reserved."
+                  },
+                  "prefixes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Path prefixes (`/pub`, `/floor/`), matched against the request path without the query."
+                  }
+                },
+                "required": [
+                  "name",
+                  "prefixes"
+                ]
+              },
+              "description": "Route families (NM1): each request is counted under the first group one of whose path prefixes it starts with, else under `other`. Per group and collect cycle the snapshot carries `count`, `errors4xx`, `errors5xx`, `p50` and `p95`, plus the busiest tenants by request count. The key space is bounded by this list, never by the paths served."
+            }
+          }
+        },
+        "database": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "metrics": {
+              "type": "object",
+              "properties": {
+                "connections": {
+                  "type": "boolean"
+                },
+                "queryTime": {
+                  "type": "boolean"
+                },
+                "slowQueryThreshold": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "description": "PostgreSQL metrics collected from pg_stat_activity / pg_stat_database (connections, transaction totals, avg query time, slow query count). avgTime requires PostgreSQL 14+."
+        },
+        "redis": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            }
+          },
+          "description": "Redis metrics collected via INFO (memory, clients, ops/sec, hit rate). Requires direct Redis mode — unavailable when redis.withDapr is true."
+        },
+        "persistence": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "samples": {
+              "type": "boolean",
+              "description": "Also write the 10-second samples to the database (default false: about 400 rows a minute idle). Peaks, the alert history, job runs and the downsampled series are written either way."
+            },
+            "flushInterval": {
+              "type": "string"
+            },
+            "retentionDays": {
+              "type": "number",
+              "description": "Days the samples, series rows, job runs and resolved alerts are kept."
+            },
+            "series": {
+              "type": "object",
+              "properties": {
+                "names": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Snapshot paths such as `application.responseTime.p95` or `system.memory.usagePercent`."
+                },
+                "step": {
+                  "type": "string",
+                  "enum": [
+                    "1m",
+                    "5m",
+                    "15m",
+                    "1h"
+                  ],
+                  "description": "Averaging step. Default \"5m\"."
+                }
+              },
+              "required": [
+                "names"
+              ],
+              "description": "Downsampled series (NM5): the average of each named metric per step is written to `monitoring_metrics` (type `series`), so trends longer than Redis's one hour survive. Read back through `GET {basePath}/history?name=&from=&to=`."
+            }
+          },
+          "description": "Persists collected metric points to the monitoring_metrics system table on the flush interval, with daily retention cleanup. The table is added to the generated schema when monitoring is enabled (re-run nucleus-generate after enabling)."
+        },
+        "probes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Unique name, the key in the snapshot."
+              },
+              "url": {
+                "type": "string"
+              },
+              "interval": {
+                "type": "string",
+                "description": "Time between probes, such as \"60s\". Default \"60s\"."
+              },
+              "expectStatus": {
+                "type": "number",
+                "description": "Status that counts as up. Default: any 2xx."
+              },
+              "timeoutMs": {
+                "type": "number",
+                "description": "Request deadline in milliseconds. Default 5000."
+              }
+            },
+            "required": [
+              "name",
+              "url"
+            ]
+          },
+          "description": "HTTP probes (NM4): each is requested on its interval and reported in the snapshot as `probes.<name>.{ up, latencyMs }`; the alert `probe_down` opens after 3 failures in a row."
+        },
+        "alerts": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "lifecycle": {
+              "type": "object",
+              "properties": {
+                "history": {
+                  "type": "boolean",
+                  "description": "Default true when `persistence.enabled` is on: keep the history in `monitoring_alerts`."
+                },
+                "resolveAfter": {
+                  "type": "number",
+                  "description": "Consecutive in-bounds samples before an open alert resolves. Default 1."
+                }
+              },
+              "description": "Alert lifecycle (NM2): an alert opens when its value crosses the threshold, resolves by itself once the value is back under it, and every open or resolve is a row of `monitoring_alerts` (acknowledging persists there too). Alert types are open strings: the built-in ones plus `job_failed`, `job_stale` and `probe_down`. The host hears each change through the server option `monitoring.onAlert`."
+            },
+            "jobs": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "staleAfterIntervals": {
+                  "type": "number",
+                  "description": "Default 3."
+                }
+              },
+              "description": "Job runs (NM3): a job pass is recorded in `job_runs`; the alert `job_failed` opens on a failed pass and `job_stale` when no pass succeeded within `staleAfterIntervals` of the job's interval."
+            },
+            "email": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "recipients": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "thresholds": {
+              "type": "object",
+              "properties": {
+                "cpuPercent": {
+                  "type": "number"
+                },
+                "memoryPercent": {
+                  "type": "number"
+                },
+                "diskPercent": {
+                  "type": "number"
+                },
+                "errorRatePercent": {
+                  "type": "number"
+                },
+                "responseTimeMs": {
+                  "type": "number"
+                },
+                "rateLimitBlocksPerMinute": {
+                  "type": "number"
+                }
+              }
+            },
+            "cooldown": {
+              "type": "string"
+            }
+          }
+        },
+        "endpoints": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "basePath": {
+              "type": "string"
+            },
+            "allowRoles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Roles allowed to read metrics alongside godmin (case-insensitive). Omit to keep the strict godmin-only gate."
+            },
+            "stream": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "interval": {
+                  "type": "string"
+                }
+              }
+            },
+            "snapshot": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "path": {
+                  "type": "string"
+                }
+              }
+            },
+            "history": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "maxMinutes": {
+                  "type": "number"
+                }
+              }
+            },
+            "alerts": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "path": {
+                  "type": "string"
+                }
+              }
+            },
+            "jobs": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "description": "`GET {basePath}/jobs` (NM3): last run and last success per job, and recent runs."
+            }
+          }
+        },
+        "serverLogs": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Default: false."
+            },
+            "capacity": {
+              "type": "number",
+              "description": "How many lines to retain; oldest are evicted first. Default: 2000."
+            },
+            "maxLineLength": {
+              "type": "number",
+              "description": "Longer lines are cut and flagged. Default: 8000 characters."
+            },
+            "captureStdout": {
+              "type": "boolean",
+              "description": "Also mirror raw stdout/stderr — bare `console.log`, library warnings, uncaught stack traces. Nucleus' own entries are stored once, in structured form, never twice. Default: true."
+            },
+            "basePath": {
+              "type": "string",
+              "description": "Mount point. Default: `monitoring.endpoints.basePath` or \"/monitoring\"."
+            },
+            "path": {
+              "type": "string",
+              "description": "Path under the base. Default: \"/server-logs\"."
+            },
+            "stream": {
+              "type": "boolean",
+              "description": "Serve the SSE tail at `{path}/stream`. Default: true."
+            },
+            "allowClear": {
+              "type": "boolean",
+              "description": "Allow clearing the buffer over HTTP. Default: true."
+            },
+            "allowRoles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Roles allowed to read the log alongside godmin (case-insensitive). Omit to keep the strict godmin-only gate."
+            }
+          },
+          "description": "Keep the server's own log output in memory and serve it over HTTP, so an operator can read what the process is saying from the admin panel instead of needing a shell into the pod. Independent of `monitoring.enabled` — the buffer costs nothing but the lines it holds, and is useful on a deployment that collects no metrics. Wired at plugin construction, so startup output is captured too."
+        }
+      }
+    },
+    "liveMonitoring": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "logMemory": {
+          "type": "boolean"
+        },
+        "logCpu": {
+          "type": "boolean"
+        },
+        "logDapr": {
+          "type": "boolean"
+        },
+        "logWebSocket": {
+          "type": "boolean"
+        },
+        "memoryLogInterval": {
+          "type": "number"
+        },
+        "cpuLogInterval": {
+          "type": "number"
+        },
+        "memoryLogLimit": {
+          "type": "number"
+        },
+        "cpuLogLimit": {
+          "type": "number"
+        },
+        "daprLogLimit": {
+          "type": "number"
+        },
+        "wsLogLimit": {
+          "type": "number"
+        },
+        "requestLogLimit": {
+          "type": "number"
+        },
+        "streamInterval": {
+          "type": "number"
+        },
+        "basePath": {
+          "type": "string"
+        }
+      }
+    },
+    "actions": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Default false. Creates the idempotency key table."
+        },
+        "purgeExpiredKeys": {
+          "type": "boolean",
+          "description": "Default true. While `enabled`, nucleus runs two built-in jobs that delete expired idempotency keys (every hour: live tenants, and the main schema). Set false to purge them yourself."
+        }
+      },
+      "description": "Actions (`defineAction`): host commands run in one unit of work. Turning this on creates `nucleus_idempotency_keys` in every schema, which an action declared with `idempotency` needs; the actions themselves are mounted through `createNucleusServer({ actions })`."
+    },
+    "ai": {
+      "type": "string",
+      "description": "AI capability (docs/AI.md). Its presence creates `ai_runs` and `ai_budget_counters`; with a provider (here, or `AI_PROVIDER` and the `VORION_*` env names) it also serves `nucleus.ai` and the two AI jobs. No provider: AI is off and readiness reports `ai: 'skipped'`. The app's features come from `NucleusConfig.ai` or `createNucleusServer({ ai })`. See the `nucleus-ai` skill."
+    },
+    "journal": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Default false. Creates the `change_log` table."
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Entity names never journaled; `audit_logs` and `change_log` never are, whatever is listed."
+        },
+        "redact": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": "Column names dropped from the journaled rows, keyed by entity name, or `*` for every entity."
+        },
+        "captureInput": {
+          "type": "boolean",
+          "description": "Default false. Stores the request's params, query and body (redacted) in `input`."
+        },
+        "captureOutput": {
+          "type": "boolean",
+          "description": "Default false. Stores the answer's data (redacted) in `output`."
+        },
+        "maxInputBytes": {
+          "type": "number",
+          "description": "Default 16384. `input` is stored as null when its JSON is larger than this many bytes."
+        },
+        "maxOutputBytes": {
+          "type": "number",
+          "description": "Default 16384. `output` is stored as null when its JSON is larger than this many bytes."
+        }
+      },
+      "description": "Change journal (N8): one `change_log` row per committed unit of work that wrote at least one journaled row, in the same transaction, listing every create, update and delete with its after and before image. Turning this on creates `change_log` in every schema. A host picks the units that journal (`journalOptionsOf`); a store write outside a unit runs in an implicit one. See the `nucleus-journal` skill."
+    },
+    "views": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Unique, stable; the client action is `GET_<NAME>`."
+          },
+          "path": {
+            "type": "string",
+            "description": "Served as `GET <path>` when set; without it the view exists only in process (`store.view`)."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The caller needs at least one of these roles."
+          },
+          "claims": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The caller needs at least one of these claims. Neither roles, claims nor `is_public`: `get.view.<name>`."
+          },
+          "is_public": {
+            "type": "boolean"
+          },
+          "tenant_feature": {
+            "type": "string",
+            "description": "Closed to every tenant that has not switched this feature on."
+          },
+          "paging": {
+            "type": "string",
+            "enum": [
+              "offset",
+              "cursor"
+            ],
+            "description": "`offset` (default): `page` and totals. `cursor`: `after` and a next token."
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "tenant",
+              "main"
+            ],
+            "description": "`main` reads the main schema; `tenant` (default) the request's tenant."
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "string",
+                    "integer",
+                    "number",
+                    "boolean",
+                    "date",
+                    "timestamp",
+                    "csv"
+                  ]
+                },
+                "enum": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Allowed values of a `string` or each element of a `csv`."
+                },
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                },
+                "default": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ]
+                },
+                "optional": {
+                  "type": "boolean",
+                  "description": "The caller may leave it out and there is no default: the value is then absent."
+                }
+              },
+              "required": [
+                "type"
+              ]
+            }
+          },
+          "from": {
+            "type": "string",
+            "description": "The base entity (`table_name`)."
+          },
+          "select": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Row view: the base fields to return."
+          },
+          "join": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "as": {
+                  "type": "string",
+                  "description": "Name the joined columns are reachable by in expressions (`alias.field`). Default: the entity."
+                },
+                "entity": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string",
+                  "description": "Earlier join alias to join from. Default: the base entity."
+                },
+                "on": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Field of the joined entity to field of `from`."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "left",
+                    "inner"
+                  ],
+                  "description": "`left` (default) keeps the base row; `inner` drops rows without a match."
+                },
+                "select": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Output name to joined field. Omitted on an aggregate view, where the join only feeds expressions."
+                }
+              },
+              "required": [
+                "entity",
+                "on"
+              ]
+            }
+          },
+          "computed": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "integer",
+                    "number",
+                    "decimal",
+                    "boolean",
+                    "date",
+                    "timestamp",
+                    "json"
+                  ]
+                },
+                "expr": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {}
+                    }
+                  ],
+                  "description": "The expression: `{ \"kind\": \"col\", \"field\": \"x\" }` or the shorthand `{ \"diffSeconds\": [\"a\", \"b\"] }`."
+                },
+                "nullable": {
+                  "type": "boolean",
+                  "description": "Default true; false only when the expression can never be null."
+                }
+              },
+              "required": [
+                "type",
+                "expr"
+              ]
+            }
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "as": {
+                  "type": "string",
+                  "description": "The array-valued key the children appear under."
+                },
+                "entity": {
+                  "type": "string"
+                },
+                "on": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Exactly one pair: field of the child entity to the field of the parent row it equals."
+                },
+                "select": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "join": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "as": {
+                        "type": "string",
+                        "description": "Name the joined columns are reachable by in expressions (`alias.field`). Default: the entity."
+                      },
+                      "entity": {
+                        "type": "string"
+                      },
+                      "from": {
+                        "type": "string",
+                        "description": "Earlier join alias to join from. Default: the base entity."
+                      },
+                      "on": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Field of the joined entity to field of `from`."
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "left",
+                          "inner"
+                        ],
+                        "description": "`left` (default) keeps the base row; `inner` drops rows without a match."
+                      },
+                      "select": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "Output name to joined field. Omitted on an aggregate view, where the join only feeds expressions."
+                      }
+                    },
+                    "required": [
+                      "entity",
+                      "on"
+                    ]
+                  }
+                },
+                "computed": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "text",
+                          "integer",
+                          "number",
+                          "decimal",
+                          "boolean",
+                          "date",
+                          "timestamp",
+                          "json"
+                        ]
+                      },
+                      "expr": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "object"
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "properties": {}
+                          }
+                        ],
+                        "description": "The expression: `{ \"kind\": \"col\", \"field\": \"x\" }` or the shorthand `{ \"diffSeconds\": [\"a\", \"b\"] }`."
+                      },
+                      "nullable": {
+                        "type": "boolean",
+                        "description": "Default true; false only when the expression can never be null."
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "expr"
+                    ]
+                  }
+                },
+                "where": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    ]
+                  },
+                  "description": "Forced filter of this level; may read the view's params."
+                },
+                "sort": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "type": "string"
+                      },
+                      "direction": {
+                        "type": "string",
+                        "enum": [
+                          "asc",
+                          "desc"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "direction"
+                    ]
+                  }
+                },
+                "children": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              },
+              "required": [
+                "as",
+                "entity",
+                "on",
+                "select",
+                "sort"
+              ]
+            }
+          },
+          "dimensions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "as": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "bucket": {
+                  "type": "string",
+                  "enum": [
+                    "day",
+                    "hour",
+                    "weekday"
+                  ],
+                  "description": "A time bucket of `field`: `day` yields a `date`, `hour` and `weekday` an integer."
+                },
+                "timezone": {
+                  "type": "string",
+                  "description": "IANA zone name, or `\"$param.<name>\"`. Default UTC."
+                },
+                "day_start": {
+                  "type": "string",
+                  "description": "Business-day start as `HH:MM`."
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "integer",
+                    "number",
+                    "decimal",
+                    "boolean",
+                    "date",
+                    "timestamp",
+                    "json"
+                  ],
+                  "description": "With `expr`: the cast type."
+                },
+                "expr": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {}
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "as"
+              ]
+            },
+            "description": "Aggregate view: group-by columns (none: one row of totals)."
+          },
+          "measures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "as": {
+                  "type": "string"
+                },
+                "fn": {
+                  "type": "string",
+                  "enum": [
+                    "count",
+                    "sum",
+                    "avg",
+                    "min",
+                    "max"
+                  ]
+                },
+                "field": {
+                  "type": "string",
+                  "description": "The base field it aggregates (`count` without it is `count(*)`)."
+                },
+                "expr": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {}
+                    }
+                  ],
+                  "description": "A row-level expression to aggregate instead of `field`."
+                },
+                "distinct": {
+                  "type": "boolean"
+                },
+                "filter": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    ]
+                  },
+                  "description": "Only the rows matching this feed the measure (`FILTER (WHERE ...)`)."
+                },
+                "round": {
+                  "type": "number"
+                },
+                "default": {
+                  "type": "number",
+                  "description": "What an empty group yields instead of null."
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "integer",
+                    "number",
+                    "decimal",
+                    "boolean",
+                    "date",
+                    "timestamp",
+                    "json"
+                  ],
+                  "description": "Output type. `count` is an integer; `sum` and `avg` default to `number` (a double); use `decimal` (exact text) for money and bigint / numeric sums. `min` and `max` need it."
+                }
+              },
+              "required": [
+                "as",
+                "fn"
+              ]
+            },
+            "description": "Aggregate view: its presence makes the view an aggregate."
+          },
+          "where": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {}
+                }
+              ]
+            },
+            "description": "The forced row filter, AND-ed into every read. Reads `$param.*`; an aggregate may name dimensions as `$dim.<as>`."
+          },
+          "having": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {}
+                }
+              ]
+            },
+            "description": "Aggregate view: the forced filter on the grouped rows, naming outputs."
+          },
+          "filterable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Outputs a request may narrow on (`?filters=`)."
+          },
+          "sortable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Outputs a request may sort on (`?sort=`)."
+          },
+          "sort": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string"
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ]
+                }
+              },
+              "required": [
+                "field",
+                "direction"
+              ]
+            },
+            "description": "The default order; end it on a unique key."
+          },
+          "limit": {
+            "type": "number"
+          },
+          "max_limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "from"
+        ]
+      },
+      "description": "Query views (N5): read models declared in config (rows of an entity with joins, children, computed fields and a forced filter, or an aggregate with dimensions and measures). One with a `path` is served as a GET route when the host passes `createNucleusServer({ views })`; every one runs in process through `store.view`. The host usually merges this list from `config/views/*.json`. See the `nucleus-views` skill."
+    },
+    "columnEncryption": {
+      "type": "object",
+      "properties": {
+        "encryptionKey": {
+          "type": "string",
+          "description": "An env var NAME or a literal. Falls back to `NUCLEUS_COLUMN_KEY`. Losing this key loses every encrypted value; rotate by re-encrypting, never by editing it in place."
+        }
+      },
+      "description": "Key for columns declared `encrypted: true`. Without it a config that declares such a column fails validation at startup."
+    },
+    "secrets": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Default false. Requires an encryption key and the `nucleus_secrets` table."
+        },
+        "encryptionKey": {
+          "type": "string",
+          "description": "Master key protecting the store — an env var NAME or a literal. Falls back to `NUCLEUS_SECRETS_KEY`. This one key cannot itself live in the DB (it is what decrypts it), so it stays an environment concern."
+        },
+        "basePath": {
+          "type": "string",
+          "description": "Base path for the godmin credential routes (default \"/secrets\")."
+        },
+        "refreshIntervalMs": {
+          "type": "number",
+          "description": "How often each pod re-reads the store (default 30000 ms)."
+        },
+        "adminRoles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Roles allowed to manage credentials alongside godmin — typically the app's own top-level admin role, which is usually not godmin. Empty (the default) keeps the endpoints godmin-only."
+        }
+      },
+      "description": "Runtime credential store. Every credential in this config resolves through **DB → env → literal**. Enabling this adds the DB tier: credentials entered through the godmin `/secrets` API are stored AES-256-GCM encrypted in `nucleus_secrets` and take effect within `refreshIntervalMs` on every pod — no redeploy, and no plaintext secret sitting in config.json or a Kubernetes manifest. Nothing else changes when this is off: env names and literals keep working exactly as before."
+    },
+    "email": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": [
+            "gmail",
+            "azure",
+            "smtp"
+          ]
+        },
+        "gmail": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "json_file_path": {
+              "type": "string",
+              "description": "Path to a service-account JSON on disk."
+            },
+            "service_account_json": {
+              "type": "string",
+              "description": "The service-account JSON itself, as a string. Prefer storing it through `/secrets` (slot `email.gmail.service_account_json`) so the private key lives encrypted in the DB rather than on a volume — a literal here is accepted but sits in plaintext in config.json."
+            },
+            "from_email": {
+              "type": "string"
+            },
+            "from_name": {
+              "type": "string"
+            }
+          }
+        },
+        "azure": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "connection_string": {
+              "type": "string"
+            },
+            "sender_address": {
+              "type": "string"
+            },
+            "from_name": {
+              "type": "string"
+            }
+          }
+        },
+        "smtp": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "host": {
+              "type": "string",
+              "description": "e.g. `smtp.office365.com`"
+            },
+            "port": {
+              "type": "number",
+              "description": "587 with STARTTLS by default; 465 means implicit TLS."
+            },
+            "secure": {
+              "type": "boolean"
+            },
+            "user": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            },
+            "sender_address": {
+              "type": "string"
+            },
+            "from_name": {
+              "type": "string"
+            }
+          },
+          "description": "Plain SMTP, for a tenant whose IT department issues a mailbox and an application password rather than an API key — Microsoft 365 being the common case. Prefer entering `password` through `/secrets` (slot `email.smtp.password`) so it lives encrypted rather than in config.json."
+        }
+      }
+    },
+    "pubsub": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "basePath": {
+          "type": "string",
+          "description": "Base path for Dapr subscription endpoints (default: \"/subs\")"
+        },
+        "wsPath": {
+          "type": "string",
+          "description": "WebSocket endpoint path (default: \"/api/events/subscribe\")"
+        },
+        "pubsubName": {
+          "type": "string",
+          "description": "Dapr pubsub component name (default: \"pubsub-redis\")"
+        },
+        "daprApiToken": {
+          "type": "string",
+          "description": "Shared secret Dapr presents as the `dapr-api-token` header when POSTing a delivered message to the subscription endpoint. REQUIRED to secure that endpoint — without it (and without the APP_API_TOKEN/DAPR_API_TOKEN env fallback) any caller reaching the route can inject realtime events to any user. Falls back to env APP_API_TOKEN, then DAPR_API_TOKEN."
+        },
+        "maxClientsPerUser": {
+          "type": "number",
+          "description": "Max clients per user (default: 10)"
+        },
+        "maxTopicsPerClient": {
+          "type": "number",
+          "description": "Max distinct topics a single client may subscribe to (default: 512). Bounds the in-memory subscription Set against an attacker-controlled `topics` array (memory-exhaustion DoS). Reaching it is reported: the server logs the dropped topics and returns them to the client as `droppedTopics` on the `connected` / `subscribed` frame. The default was 64 and silent, which is under what a real application declares — a client asking for 98 topics kept 64, was told it had all 98, and lost every event on the rest. Set this only to LOWER it deliberately; if an install legitimately needs more, raise it rather than letting the cap decide which features work."
+        },
+        "wsIdleTimeout": {
+          "type": "number",
+          "description": "WebSocket idle timeout in seconds (default: 120)"
+        },
+        "ack": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "ttlSeconds": {
+              "type": "number",
+              "description": "TTL for pending messages in seconds (default: 300)"
+            },
+            "maxRetries": {
+              "type": "number",
+              "description": "Max retries before dropping message (default: 3)"
+            },
+            "retryIntervalMs": {
+              "type": "number",
+              "description": "Retry interval in ms (default: 5000)"
+            }
+          },
+          "description": "ACK system config"
+        },
+        "presence": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "debounceMs": {
+              "type": "number",
+              "description": "Debounce interval in ms (default: 5000)"
+            }
+          },
+          "description": "Presence broadcasting config"
+        },
+        "cleanupIntervalMs": {
+          "type": "number",
+          "description": "Stale client cleanup interval in ms (default: 60000)"
+        }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "basePath": {
+          "type": "string"
+        },
+        "maxFileSizeBytes": {
+          "type": "number"
+        },
+        "allowedMimeTypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "blockedMimeTypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "local",
+            "smb"
+          ],
+          "description": "Where uploaded bytes live. `local` (default) is the POSIX filesystem under `basePath`; `smb` puts them on a Windows/Samba file share."
+        },
+        "smb": {
+          "type": "object",
+          "properties": {
+            "host": {
+              "type": "string",
+              "description": "Server host or IP, e.g. `fileserver.corp.local`."
+            },
+            "share": {
+              "type": "string",
+              "description": "Share name, e.g. `Documents`."
+            },
+            "basePath": {
+              "type": "string",
+              "description": "Directory inside the share that scopes every path. Default the share root."
+            },
+            "domain": {
+              "type": "string"
+            },
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            },
+            "port": {
+              "type": "number",
+              "description": "SMB port. Default 445."
+            },
+            "timeoutMs": {
+              "type": "number",
+              "description": "Per-operation timeout in ms. Default 15000."
+            },
+            "cache": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "path": {
+                  "type": "string",
+                  "description": "Where cached copies live. Default `<storage.basePath>/.cache/smb`."
+                },
+                "ttlSeconds": {
+                  "type": "number",
+                  "description": "Seconds a cached copy is trusted. Default 300."
+                }
+              },
+              "description": "Read bytes through a local cache directory instead of hitting the share on every request. Strongly recommended when the CDN serves from SMB — range requests would otherwise re-fetch over the network per chunk."
+            }
+          },
+          "description": "SMB2/3 share used when `provider: 'smb'` — for a corporate file server that must stay the system of record for documents. Credentials resolve through the usual DB → env → literal chain, so the service account password can be rotated from the admin panel (slots `storage.smb.username` / `storage.smb.password`). Note this is a genuine SMB client, not a Kubernetes mount: no CSI volume or privileged container is involved."
+        },
+        "cdn": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "basePath": {
+              "type": "string"
+            },
+            "cacheMaxAge": {
+              "type": "number"
+            },
+            "enableRangeRequests": {
+              "type": "boolean"
+            },
+            "enableEtag": {
+              "type": "boolean"
+            },
+            "corsOrigins": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "transform": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Enable on-the-fly image transforms. Default false (opt-in — needs `sharp`)."
+                },
+                "maxWidth": {
+                  "type": "number",
+                  "description": "Clamp requested width/height so a caller can't force a huge allocation. Defaults 3840."
+                },
+                "maxHeight": {
+                  "type": "number"
+                },
+                "defaultQuality": {
+                  "type": "number",
+                  "description": "Output quality (1-100) applied when `?q=` is omitted. Default 80."
+                },
+                "allowedFormats": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "webp",
+                      "avif",
+                      "jpeg",
+                      "png"
+                    ]
+                  },
+                  "description": "Formats a client may request via `?format=`. When `?format=` is omitted the source format is kept (still resized/re-compressed). Default ['webp', 'avif', 'jpeg', 'png']."
+                },
+                "cacheSubdir": {
+                  "type": "string",
+                  "description": "Subdirectory under storage.basePath where generated derivatives are cached. Default '.cache/cdn'."
+                },
+                "maxInputPixels": {
+                  "type": "number",
+                  "description": "Max source pixels sharp will decode — decompression-bomb guard. Default 100000000 (100 MP)."
+                },
+                "pregenerate": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "Default false. Requires transform.enabled + `sharp`."
+                    },
+                    "widths": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "description": "Widths to pre-render, e.g. [400, 800, 1200]. Default []."
+                    },
+                    "formats": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "webp",
+                          "avif",
+                          "jpeg",
+                          "png"
+                        ]
+                      },
+                      "description": "Formats to pre-render, e.g. ['webp']. Default ['webp']."
+                    },
+                    "quality": {
+                      "type": "number",
+                      "description": "Encode quality for the pre-rendered variants. Default = transform.defaultQuality."
+                    }
+                  },
+                  "description": "On upload, PRE-GENERATE these image variants (into the same derivative cache the on-the-fly path reads) so the first request is already fast. Best-effort + non-blocking."
+                }
+              },
+              "description": "On-the-fly IMAGE resize/compress/re-encode at the serve endpoint, so a frontend can point `<img>` / `next/image` (with its own optimizer disabled) at `/cdn/{id}?w=800&q=80&format=webp` and get a resized, compressed, browser-cached derivative. Requires the optional `sharp` peer dependency (`npm i sharp`); when enabled but sharp is missing, the CDN logs an error and serves the ORIGINAL bytes (never 500s). Only raster images are transformed — SVG (served as a download), video, and other types are streamed untouched."
+            },
+            "video": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Default false. Requires an ffmpeg binary."
+                },
+                "transcode": {
+                  "type": "boolean",
+                  "description": "Transcode uploaded videos to a web-optimized MP4 (H.264 + +faststart). Default true when video.enabled."
+                },
+                "poster": {
+                  "type": "boolean",
+                  "description": "Extract a poster frame served at ?poster=1. Default true when video.enabled."
+                },
+                "posterFormat": {
+                  "type": "string",
+                  "enum": [
+                    "jpeg",
+                    "webp"
+                  ],
+                  "description": "Poster image format. Default 'jpeg'."
+                },
+                "crf": {
+                  "type": "number",
+                  "description": "H.264 CRF (0-51, lower = better/bigger). Default 23."
+                },
+                "maxWidth": {
+                  "type": "number",
+                  "description": "Downscale the transcoded video so its width never exceeds this. Default 1920."
+                },
+                "ffmpegPath": {
+                  "type": "string",
+                  "description": "ffmpeg executable (name on PATH or absolute path). Default 'ffmpeg'."
+                }
+              },
+              "description": "VIDEO optimization on upload (opt-in; requires an `ffmpeg` binary on PATH). On upload of a video the CDN spawns ffmpeg (fire-and-forget) to produce a web-optimized MP4 (H.264 + faststart, optionally downscaled) and/or a poster frame, cached beside the image derivatives. The transcoded MP4 is then served at `/cdn/{id}` (range-streamed) once ready; until then the ORIGINAL is served. The poster is served at `/cdn/{id}?poster=1`. Per-request transcoding is NOT done (too heavy) — only on upload."
+            },
+            "pdf": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Default false. Requires a pdftoppm binary."
+                },
+                "coverFormat": {
+                  "type": "string",
+                  "enum": [
+                    "jpeg",
+                    "png"
+                  ],
+                  "description": "Cover image format. Default 'jpeg'."
+                },
+                "dpi": {
+                  "type": "number",
+                  "description": "Rasterisation density. Default 150."
+                },
+                "pdftoppmPath": {
+                  "type": "string",
+                  "description": "pdftoppm executable (name on PATH or absolute path). Default 'pdftoppm'."
+                }
+              },
+              "description": "PDF COVER generation on upload (opt-in; requires `pdftoppm` from poppler-utils on PATH). Page one is rasterised once, on upload, and served at `/cdn/{id}?cover=1`; without a cover that URL is a 404 rather than the document. The alternative is making every READER download the whole PDF and render it in the browser, which is what a magazine archive was doing — fourteen multi-megabyte issues per page load, and some pages that no browser can draw at all."
+            }
+          }
+        },
+        "formData": {
+          "type": "object",
+          "properties": {
+            "filesField": {
+              "type": "string"
+            },
+            "dataField": {
+              "type": "string"
+            },
+            "maxFiles": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "payment": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "iyzico",
+            "stripe"
+          ],
+          "description": "Active payment provider name"
+        },
+        "basePath": {
+          "type": "string",
+          "description": "Base path for payment routes (default: \"/payment\")"
+        },
+        "defaultCurrency": {
+          "type": "string",
+          "description": "Default currency code (e.g. \"TRY\", \"USD\", \"EUR\")"
+        },
+        "defaultLocale": {
+          "type": "string",
+          "description": "Default locale (e.g. \"tr\", \"en\")"
+        },
+        "successRedirectUrl": {
+          "type": "string",
+          "description": "URL the user is redirected to after successful payment"
+        },
+        "failedRedirectUrl": {
+          "type": "string",
+          "description": "URL the user is redirected to after failed payment"
+        },
+        "errorRedirectUrl": {
+          "type": "string",
+          "description": "URL the user is redirected to on payment error"
+        },
+        "callbackUrl": {
+          "type": "string",
+          "description": "Callback URL that the payment provider posts back to (auto-generated if omitted)"
+        },
+        "savedMethodsEnabled": {
+          "type": "boolean",
+          "description": "Enable saved payment methods (card storage) for users"
+        },
+        "threeDSecureEnabled": {
+          "type": "boolean",
+          "description": "Enable 3D Secure flow (recommended)"
+        },
+        "subMerchantsEnabled": {
+          "type": "boolean",
+          "description": "Enable sub-merchant / marketplace support (commission splitting)"
+        },
+        "marketplace": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "defaultSettlementDelayDays": {
+              "type": "number",
+              "description": "Default days a split is held before becoming payout-eligible. Default: 7"
+            },
+            "newSellerDelayDays": {
+              "type": "number",
+              "description": "Settlement delay applied to new sellers. Default: 14"
+            },
+            "reserveRate": {
+              "type": "number",
+              "description": "Fraction (0..1) of net payable held as a risk reserve. Default: 0"
+            },
+            "reserveReleaseDays": {
+              "type": "number",
+              "description": "Days a reserve is held before auto-release. Default: 0 (no auto-release)"
+            },
+            "minimumPayoutAmount": {
+              "type": "number",
+              "description": "Minimum payable amount (minor units) before a payout can be requested. Default: 0"
+            },
+            "defaultCurrency": {
+              "type": "string",
+              "description": "Default settlement currency (falls back to payment.defaultCurrency)."
+            },
+            "autoReleaseReserves": {
+              "type": "boolean",
+              "description": "Auto-release reserves whose release_at has elapsed on balance reads. Default: false"
+            }
+          },
+          "description": "Provider-neutral marketplace money layer: immutable ledger, split breakdown (provider fee / platform fee / reserve / net payable), risk reserves, delayed settlement, payout-request workflow, and disputes. Sits on top of the configured provider (Stripe/iyzico) — additive and non-breaking. Tables: payment_splits, payment_ledger_entries, payment_settlement_policies, payment_reserves, payment_payout_requests, payment_disputes."
+        },
+        "iyzico": {
+          "type": "object",
+          "properties": {
+            "apiUrl": {
+              "type": "string",
+              "description": "Env var name or literal value for iyzico API base URL"
+            },
+            "apiKey": {
+              "type": "string",
+              "description": "Env var name or literal value for iyzico API key"
+            },
+            "secretKey": {
+              "type": "string",
+              "description": "Env var name or literal value for iyzico secret key"
+            }
+          },
+          "required": [
+            "apiUrl",
+            "apiKey",
+            "secretKey"
+          ],
+          "description": "iyzico provider configuration"
+        },
+        "stripe": {
+          "type": "object",
+          "properties": {
+            "secretKey": {
+              "type": "string",
+              "description": "Env var name or literal value for Stripe secret key (sk_test_... or sk_live_...)"
+            },
+            "webhookSecret": {
+              "type": "string",
+              "description": "Env var name or literal value for Stripe webhook signing secret (whsec_...)"
+            },
+            "apiVersion": {
+              "type": "string",
+              "description": "Stripe API version (default: latest)"
+            },
+            "maxNetworkRetries": {
+              "type": "number",
+              "description": "Max network retries (default: 2)"
+            },
+            "timeout": {
+              "type": "number",
+              "description": "Request timeout in ms (default: 30000)"
+            }
+          },
+          "required": [
+            "secretKey",
+            "webhookSecret"
+          ],
+          "description": "Stripe provider configuration (requires 'stripe' npm package)"
+        }
+      }
+    },
+    "domains": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "basePath": {
+          "type": "string",
+          "description": "Base path for domain routes (default: \"/domains\")"
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "manual_dns",
+            "cloudflare_for_saas"
+          ],
+          "description": "Hostname provisioning provider. - \"manual_dns\": platform issues DNS instructions and verifies ownership against live DNS (no third-party API). Safe default / fallback. - \"cloudflare_for_saas\": custom hostnames + managed SSL via Cloudflare for SaaS (separate hostname-activation and certificate-issuance flows)."
+        },
+        "platformBaseDomain": {
+          "type": "string",
+          "description": "Platform apex domain used to recognize first-party platform subdomains (e.g. \"platform.com\" → \"acme.platform.com\" resolves tenant \"acme\"). When set, subdomain extraction is exact instead of a label-count heuristic."
+        },
+        "cnameTarget": {
+          "type": "string",
+          "description": "Default CNAME target that customer custom hostnames point at (e.g. \"customers.platform.com\" for Cloudflare for SaaS, or your ingress host)."
+        },
+        "allowApexDomains": {
+          "type": "boolean",
+          "description": "Allow apex / root custom domains (band.com). Default: true"
+        },
+        "allowWwwDomains": {
+          "type": "boolean",
+          "description": "Allow www custom domains (www.band.com). Default: true"
+        },
+        "allowManagedRegistrations": {
+          "type": "boolean",
+          "description": "Allow managed domain registration (Domain Concierge). Default: false"
+        },
+        "reservedHostnames": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Hostnames tenants may never claim (in addition to the platform base domain)."
+        },
+        "verification": {
+          "type": "object",
+          "properties": {
+            "defaultMethod": {
+              "type": "string",
+              "enum": [
+                "txt",
+                "cname",
+                "http"
+              ],
+              "description": "Default ownership verification method when none specified. Default: \"txt\""
+            },
+            "txtRecordPrefix": {
+              "type": "string",
+              "description": "TXT record prefix used for ownership challenges. Default: \"_nucleus-challenge\""
+            },
+            "challengeTtlSeconds": {
+              "type": "number",
+              "description": "Verification challenge time-to-live in seconds. Default: 604800 (7 days)"
+            }
+          }
+        },
+        "cloudflare": {
+          "type": "object",
+          "properties": {
+            "accountId": {
+              "type": "string"
+            },
+            "zoneId": {
+              "type": "string"
+            },
+            "apiToken": {
+              "type": "string"
+            },
+            "fallbackOrigin": {
+              "type": "string",
+              "description": "Fallback origin Cloudflare routes verified hostnames to"
+            },
+            "cnameTarget": {
+              "type": "string",
+              "description": "CNAME target announced to customers (overrides top-level cnameTarget)"
+            }
+          },
+          "required": [
+            "accountId",
+            "zoneId",
+            "apiToken"
+          ],
+          "description": "Cloudflare for SaaS configuration (each field: env var name or literal value)"
+        },
+        "registrar": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "enum": [
+                "cloudflare_registrar"
+              ]
+            },
+            "defaultRegistrantOwnerType": {
+              "type": "string",
+              "enum": [
+                "customer",
+                "platform"
+              ],
+              "description": "Default legal registrant for managed domains: the customer or the platform"
+            }
+          },
+          "description": "Managed registration (Domain Concierge) configuration"
+        }
+      },
+      "description": "Custom domains / custom hostnames capability. Reusable SaaS feature that lets tenants attach their own apex or subdomains (e.g. band.com, www.band.com, shop.band.com) on top of platform subdomains (e.g. acme.platform.com). Handles DNS ownership verification, SSL/certificate provisioning (delegated to the configured provider), full-hostname tenant resolution, and optional managed domain registration (\"Domain Concierge\")."
+    },
+    "configManagement": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Enable config management endpoints (default: false)"
+        },
+        "basePath": {
+          "type": "string",
+          "description": "Base path for config management routes (default: \"/nucleus/config\")"
+        }
+      }
+    }
+  },
+  "required": [
+    "appId",
+    "database",
+    "redis",
+    "entities"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "tokenConfig": {
+      "type": "object",
+      "properties": {
+        "secret": {
+          "type": "string"
+        },
+        "expiresIn": {
+          "type": "string"
+        },
+        "algorithm": {
+          "type": "string",
+          "enum": [
+            "HS256",
+            "HS384",
+            "HS512"
+          ]
+        },
+        "issuer": {
+          "type": "string"
+        },
+        "audience": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "setHeadersEnabled": {
+          "type": "boolean"
+        },
+        "returnJson": {
+          "type": "boolean"
+        }
+      }
+    },
+    "authRoute": {
+      "type": "object",
+      "properties": {
+        "route": {
+          "type": "string"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "isPublic",
+        "enabled"
+      ]
+    },
+    "oauthProvider": {
+      "type": "object",
+      "properties": {
+        "clientId": {
+          "type": "string"
+        },
+        "clientSecret": {
+          "type": "string"
+        },
+        "redirectUri": {
+          "type": "string"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "extraAuthParams": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "clientId",
+        "clientSecret",
+        "redirectUri"
+      ]
+    },
+    "rateLimitRule": {
+      "type": "object",
+      "properties": {
+        "window": {
+          "type": "string"
+        },
+        "max": {
+          "type": "number"
+        },
+        "perAddressMax": {
+          "type": "number",
+          "description": "Attempts allowed from one ADDRESS across all accounts."
+        },
+        "blockDuration": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

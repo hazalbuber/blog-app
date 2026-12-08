@@ -1,0 +1,22 @@
+{
+  "name": "blog-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --watch src/index.ts",
+    "start": "bun run src/index.ts",
+    "generate": "bunx nucleus-core-ts generate src/config.json src/drizzle",
+    "lint": "biome check . --write"
+  },
+  "dependencies": {
+    "nucleus-core-ts": "latest",
+    "drizzle-orm": "latest",
+    "drizzle-kit": "latest",
+    "ioredis": "latest",
+    "pg": "latest"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "latest",
+    "bun-types": "latest"
+  }
+}
