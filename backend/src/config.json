@@ -32,7 +32,9 @@
         {
           "name": "content",
           "type": "text",
-          "notNull": true
+          "notNull": true,
+          "validation": { "minLength": 1, "maxLength": 20000 },
+          "sanitize": ["trim"]
         },
         {
           "name": "user_id",
