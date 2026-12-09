@@ -8,7 +8,7 @@
         "drizzle-kit": "latest",
         "drizzle-orm": "latest",
         "ioredis": "latest",
-        "nucleus-core-ts": "latest",
+        "nucleus-core-ts": "0.10.342 ",
         "pg": "latest",
       },
       "devDependencies": {
@@ -514,7 +514,7 @@
 
     "ntlm": ["ntlm@0.1.3", "", {}, "sha512-pPlHxhAegZP4QAaOYd51vRd6VXTGfF7VLKJwuwN0iEB1aIi3SnqXYuS/bH/6wWBOq+Ehdil49mHm1Nseon085w=="],
 
-    "nucleus-core-ts": ["nucleus-core-ts@0.10.343", "", { "dependencies": { "@gsap/react": "^2.1.2", "@simplewebauthn/server": "^13.3.0", "@sinclair/typebox": "0.34.47", "@xyflow/react": "^12.10.1", "drizzle-orm": "^0.45.1", "gsap": "^3.14.2", "h-state": "^2.11.2", "ioredis": ">=5.9.3 <7", "reflect-metadata": "^0.2.2" }, "optionalDependencies": { "@azure/communication-email": "^1.1.0", "@marsaud/smb2": "^0.18.0", "sharp": "^0.35.5", "stripe": ">=22.1.0 <24" }, "peerDependencies": { "@dapr/dapr": "latest", "clsx": "latest", "googleapis": "*", "mp4-muxer": "5.2.2", "nodemailer": ">=6", "pg": "latest", "puppeteer-core": "24.2.0", "react": "latest", "react-dom": "latest", "tailwind-merge": "latest", "tailwindcss": "latest", "typescript": "latest" }, "optionalPeers": ["googleapis", "mp4-muxer", "nodemailer", "puppeteer-core"], "bin": { "nucleus": "bin/cli.ts", "nucleus-core-ts": "bin/cli.ts", "nucleus-generate": "bin/cli.ts" } }, "sha512-atzMRa4csZZyebWh96KOPKWlarMoAaOvh9BqZPPebHqjjJ0+aj41dthkbW0NtDDyBwh+IZVlUGtFl7EHS1D/BQ=="],
+    "nucleus-core-ts": ["nucleus-core-ts@0.10.342", "", { "dependencies": { "@gsap/react": "^2.1.2", "@simplewebauthn/server": "^13.3.0", "@sinclair/typebox": "0.34.47", "@xyflow/react": "^12.10.1", "drizzle-orm": "^0.45.1", "gsap": "^3.14.2", "h-state": "^2.11.2", "ioredis": ">=5.9.3 <7", "reflect-metadata": "^0.2.2" }, "optionalDependencies": { "@azure/communication-email": "^1.1.0", "@marsaud/smb2": "^0.18.0", "sharp": "^0.35.5", "stripe": ">=22.1.0 <24" }, "peerDependencies": { "@dapr/dapr": "latest", "clsx": "latest", "googleapis": "*", "mp4-muxer": "5.2.2", "nodemailer": ">=6", "pg": "latest", "puppeteer-core": "24.2.0", "react": "latest", "react-dom": "latest", "tailwind-merge": "latest", "tailwindcss": "latest", "typescript": "latest" }, "optionalPeers": ["googleapis", "mp4-muxer", "nodemailer", "puppeteer-core"], "bin": { "nucleus": "bin/cli.ts", "nucleus-core-ts": "bin/cli.ts", "nucleus-generate": "bin/cli.ts" } }, "sha512-BvjcLkt5En4TdRiYkrozws/dFVy2M2tgQPIIFHu5iFWPzm0gmviYXDKWnBiZrqOVJ5KWVaD98ZKBaX242wgD1Q=="],
 
     "object-inspect": ["object-inspect@1.14.0", "", {}, "sha512-IVgHNlp/jwQX271+Xzoq9LZNTWXxZK+cEOrGBOBxXNbn7fapnZ+Ts6TVMgNOuAezwG2wdtnMX97tTPK6VEnuOQ=="],
 

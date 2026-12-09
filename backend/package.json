@@ -9,7 +9,7 @@
     "lint": "biome check . --write"
   },
   "dependencies": {
-    "nucleus-core-ts": "latest",
+    "nucleus-core-ts": "0.10.342 ",
     "drizzle-orm": "latest",
     "drizzle-kit": "latest",
     "ioredis": "latest",
