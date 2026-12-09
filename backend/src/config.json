@@ -209,6 +209,10 @@
             "delete.likes"
           ],
           "scope": "user_id=self:id"
+        },
+        {
+          "role": "blog-user",
+          "claims": ["get.profiles"]
         }
       ]
     }
