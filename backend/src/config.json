@@ -187,6 +187,10 @@
       "isPublic": false,
       "includeProfile": true,
       "includeRoles": true
+    },
+    "passwordChange": {
+      "enabled": true,
+      "isPublic": false
     }
   },
 
@@ -207,7 +211,8 @@
             "post.comments",
             "delete.comments",
             "post.likes",
-            "delete.likes"
+            "delete.likes",
+            "patch.profiles"
           ],
           "scope": "user_id=self:id"
         },
