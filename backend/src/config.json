@@ -157,6 +157,7 @@
     },
     "passwordPolicy": {
       "minLength": 8,
+      "requireUppercase": true,
       "requireLowercase": true,
       "requireNumber": true,
       "preventCommonPasswords": true
