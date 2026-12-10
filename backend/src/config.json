@@ -51,6 +51,28 @@
             "column": "id",
             "onDelete": "cascade"
           }
+        },
+        {
+          "name": "slug",
+          "type": "varchar",
+          "length": 255,
+          "notNull": true,
+          "unique": true,
+          "validation": {
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "sanitize": ["trim", "slugify"]
+        },
+        {
+          "name": "cover_image",
+          "type": "uuid",
+          "notNull": false,
+          "references": {
+            "table": "files",
+            "column": "id",
+            "onDelete": "set null"
+          }
         }
       ]
     },
@@ -197,6 +219,7 @@
   "authorization": {
     "enabled": true,
     "autoSeedClaims": true,
+    "publicPaths": ["/auth/login", "/auth/register", "GET /cdn/:id"],
     "godminEmail": "GODMIN_EMAIL",
     "godminPassword": "GODMIN_PASSWORD",
     "seed": {
@@ -219,9 +242,31 @@
         {
           "role": "blog-user",
           "claims": ["get.profiles"]
+        },
+        {
+          "role": "blog-user",
+          "claims": ["get.files", "post.files"],
+          "scope": "uploaded_by=self:id"
         }
       ]
     }
+  },
+
+  "storage": {
+    "enabled": true,
+    "provider": "local",
+    "basePath": "./uploads",
+    "maxFileSizeBytes": 5242880,
+    "allowedMimeTypes": ["image/jpeg", "image/png", "image/webp"],
+    "cdn": {
+      "enabled": true,
+      "basePath": "/cdn",
+      "cacheMaxAge": 86400,
+      "enableRangeRequests": true,
+      "enableEtag": true,
+      "corsOrigins": ["http://localhost:3000"]
+    },
+    "formData": { "filesField": "files", "dataField": "data", "maxFiles": 1 }
   },
 
   "rateLimit": {
