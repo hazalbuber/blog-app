@@ -6,7 +6,9 @@ import { useAuthGuardStore } from "nucleus-core-ts/fe/auth";
 import { useEffect, useState } from "react";
 import type { Entity } from "@/lib/api/endpoints";
 import { useApiActions } from "@/lib/api/hook";
+import { CoverImagePicker } from "../../_components/CoverImagePicker";
 import { PostForm, type PostValues } from "../../_components/PostForm";
+import { uploadCover } from "../../_components/uploadCover";
 
 type Post = Entity<"posts">;
 
@@ -14,10 +16,12 @@ export default function EditPost() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const store = useAuthGuardStore();
-  const { GET_POST_BY_ID, PATCH_POST } = useApiActions();
+  const { GET_POST_BY_ID, PATCH_POST, ADD_FILE } = useApiActions();
 
   const [post, setPost] = useState<Post | null>();
   const [error, setError] = useState<string>();
+  const [coverFile, setCoverFile] = useState<File>(); // newly chosen cover
+  const [removeCover, setRemoveCover] = useState(false); // saved cover removed
 
   useEffect(() => {
     setError(undefined);
@@ -28,16 +32,38 @@ export default function EditPost() {
     });
   }, [id]);
 
-  function handleSubmit(values: PostValues) {
-    setError(undefined);
+  // coverImage: undefined = leave as is, null = remove, string = new file id
+  function savePost(values: PostValues, coverImage?: string | null) {
     PATCH_POST.start({
-      payload: { id, ...values },
+      payload: {
+        id,
+        ...values,
+        ...(coverImage !== undefined && { coverImage }),
+      },
       onAfterHandle: () => router.push("/stories"),
       onErrorHandle: () => {
         setError("Could not save your post. Please try again.");
       },
     });
   }
+
+  function handleSubmit(values: PostValues) {
+    setError(undefined);
+    if (coverFile) {
+      uploadCover(
+        ADD_FILE,
+        coverFile,
+        (fileId) => savePost(values, fileId),
+        () => setError("Could not upload the cover image. Please try again."),
+      );
+    } else if (removeCover) {
+      savePost(values, null);
+    } else {
+      savePost(values);
+    }
+  }
+
+  const isSaving = ADD_FILE.state.isPending || PATCH_POST.state.isPending;
 
   let body: React.ReactNode;
   if (post === undefined || !store.user) {
@@ -51,16 +77,35 @@ export default function EditPost() {
       </p>
     );
   } else {
+    const savedCoverUrl =
+      post.coverImage && !removeCover ? `/cdn/${post.coverImage}` : undefined;
     body = (
-      <PostForm
-        // A new key after each save (updatedAt changes) refills the form.
-        key={`${post.id}-${post.updatedAt}`}
-        initialValues={{ title: post.title, content: post.content }}
-        submitText={PATCH_POST.state.isPending ? "Saving…" : "Save"}
-        isPending={PATCH_POST.state.isPending}
-        onCancel={() => router.back()}
-        onSubmit={handleSubmit}
-      />
+      <>
+        <CoverImagePicker
+          file={coverFile}
+          currentUrl={savedCoverUrl}
+          disabled={isSaving}
+          onSelect={(file) => {
+            setError(undefined);
+            setCoverFile(file);
+          }}
+          onRemove={() => {
+            // Drop a newly chosen file first; otherwise mark the saved one for removal.
+            if (coverFile) setCoverFile(undefined);
+            else setRemoveCover(true);
+          }}
+          onError={setError}
+        />
+        <PostForm
+          // A new key after each save (updatedAt changes) refills the form.
+          key={`${post.id}-${post.updatedAt}`}
+          initialValues={{ title: post.title, content: post.content }}
+          submitText={isSaving ? "Saving…" : "Save"}
+          isPending={isSaving}
+          onCancel={() => router.back()}
+          onSubmit={handleSubmit}
+        />
+      </>
     );
   }
 
