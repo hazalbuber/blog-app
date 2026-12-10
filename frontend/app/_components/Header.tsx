@@ -301,6 +301,9 @@ function UserMenu({ name, onLogout, isLoggingOut }: UserMenuProps) {
           <Link href="/stories" role="menuitem" className={itemClass}>
             Stories
           </Link>
+          <Link href="/stats" role="menuitem" className={itemClass}>
+            Stats
+          </Link>
           <button
             type="button"
             role="menuitem"
