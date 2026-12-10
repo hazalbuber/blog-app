@@ -14,7 +14,8 @@
     "next": "16.5.1",
     "nucleus-core-ts": "0.10.343",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "recharts": "^3.11.3"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.2",
