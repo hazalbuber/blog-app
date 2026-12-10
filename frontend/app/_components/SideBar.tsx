@@ -1,9 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { BookIcon, ChartIcon, HomeIcon, UserIcon } from "./Icons";
 
+const HIDDEN_PATHS = ["/login", "/register"];
+
 export function SideBar() {
+  const pathname = usePathname();
+
+  if (HIDDEN_PATHS.includes(pathname)) {
+    return null;
+  }
+
   return (
     <aside className="sticky top-0 hidden h-screen w-56 shrink-0 self-start overflow-y-auto md:block border-r border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
       <nav>
