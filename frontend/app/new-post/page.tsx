@@ -109,6 +109,7 @@ export default function WritePost() {
           <span className="mb-1.5 block text-sm font-medium">Cover image</span>
           {coverPreview ? (
             <div className="relative">
+              {/* biome-ignore lint/performance/noImgElement: blob: preview URL, cannot be optimized by next/image */}
               <img
                 src={coverPreview}
                 alt="Cover preview"

@@ -66,6 +66,7 @@ export default function PostDetail() {
           </Link>
 
           {post.coverImage && (
+            // biome-ignore lint/performance/noImgElement: served by the backend CDN (/cdn rewrite) with its own caching; next/image optimization not needed
             <img
               src={`/cdn/${post.coverImage}`}
               alt={post.title}

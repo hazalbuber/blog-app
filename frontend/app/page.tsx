@@ -150,6 +150,7 @@ export default function Home() {
                       href={`/posts/${post.slug}`}
                       className="block w-64 shrink-0"
                     >
+                      {/* biome-ignore lint/performance/noImgElement: served by the backend CDN (/cdn rewrite) with its own caching; next/image optimization not needed */}
                       <img
                         src={`/cdn/${post.coverImage}`}
                         alt={post.title}
