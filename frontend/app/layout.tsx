@@ -36,7 +36,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Header />
         </Suspense>
         <div className="flex flex-1">
-          <SideBar />
+          <Suspense
+            fallback={
+              <div className="hidden w-56 shrink-0 border-r border-zinc-200 bg-white md:block dark:border-zinc-800 dark:bg-zinc-950" />
+            }
+          >
+            <SideBar />
+          </Suspense>
           <div className="min-w-0 flex-1">
             <Suspense fallback={<p className="p-8 text-center">Loading…</p>}>
               <AuthWrapper>{children}</AuthWrapper>
