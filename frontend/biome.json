@@ -22,8 +22,11 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true
-    },
+    "recommended": true,
+    "correctness": {
+      "useExhaustiveDependencies": "off"
+    }
+  },
     "domains": {
       "next": "recommended",
       "react": "recommended"

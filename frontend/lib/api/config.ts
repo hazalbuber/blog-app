@@ -66,6 +66,31 @@ export const config = {
             "column": "id",
             "onDelete": "cascade"
           }
+        },
+        {
+          "name": "slug",
+          "type": "varchar",
+          "length": 255,
+          "notNull": true,
+          "unique": true,
+          "validation": {
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "sanitize": [
+            "trim",
+            "slugify"
+          ]
+        },
+        {
+          "name": "cover_image",
+          "type": "uuid",
+          "notNull": false,
+          "references": {
+            "table": "files",
+            "column": "id",
+            "onDelete": "set null"
+          }
         }
       ]
     },
@@ -218,11 +243,20 @@ export const config = {
       "isPublic": false,
       "includeProfile": true,
       "includeRoles": true
+    },
+    "passwordChange": {
+      "enabled": true,
+      "isPublic": false
     }
   },
   "authorization": {
     "enabled": true,
     "autoSeedClaims": true,
+    "publicPaths": [
+      "/auth/login",
+      "/auth/register",
+      "GET /cdn/:id"
+    ],
     "godminEmail": "GODMIN_EMAIL",
     "godminPassword": "GODMIN_PASSWORD",
     "seed": {
@@ -241,7 +275,8 @@ export const config = {
             "post.comments",
             "delete.comments",
             "post.likes",
-            "delete.likes"
+            "delete.likes",
+            "patch.profiles"
           ],
           "scope": "user_id=self:id"
         },
@@ -250,8 +285,42 @@ export const config = {
           "claims": [
             "get.profiles"
           ]
+        },
+        {
+          "role": "blog-user",
+          "claims": [
+            "get.files",
+            "post.files"
+          ],
+          "scope": "uploaded_by=self:id"
         }
       ]
+    }
+  },
+  "storage": {
+    "enabled": true,
+    "provider": "local",
+    "basePath": "./uploads",
+    "maxFileSizeBytes": 5242880,
+    "allowedMimeTypes": [
+      "image/jpeg",
+      "image/png",
+      "image/webp"
+    ],
+    "cdn": {
+      "enabled": true,
+      "basePath": "/cdn",
+      "cacheMaxAge": 86400,
+      "enableRangeRequests": true,
+      "enableEtag": true,
+      "corsOrigins": [
+        "http://localhost:3000"
+      ]
+    },
+    "formData": {
+      "filesField": "files",
+      "dataField": "data",
+      "maxFiles": 1
     }
   },
   "rateLimit": {
