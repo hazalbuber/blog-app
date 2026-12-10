@@ -5,7 +5,7 @@ COMPOSE      := docker compose -f docker-compose.yml
 COMPOSE_DEV  := docker compose -f docker-compose.yml -f docker-compose.dev.yml
 
 .DEFAULT_GOAL := help
-.PHONY: help dev dev-build prod build down logs ps clean \
+.PHONY: help dev dev-build up rebuild prod build down logs ps clean \
         test test-backend test-frontend
 
 help: ## List available commands
@@ -16,6 +16,12 @@ help: ## List available commands
 
 dev: ## Start the dev stack (hot reload) in the foreground
 	$(COMPOSE_DEV) up --build
+
+up: ## Start the dev stack (hot reload) in the background
+	$(COMPOSE_DEV) up -d
+
+rebuild: ## Rebuild dev images and start (after package.json / Dockerfile changes)
+	$(COMPOSE_DEV) up -d --build
 
 prod: ## Build and start the production stack in the background
 	$(COMPOSE) up -d --build
