@@ -1,150 +1,270 @@
+<a id="top"></a>
+
 # Blog App
 
-Kullanıcıların blog yazısı paylaşabildiği, yazılara yorum yapıp beğeni bırakabildiği full-stack bir blog uygulaması.
-Backend,**Nucleus Platformu** (`nucleus-core-ts`) üzerinde sıfırdan geliştirilmiştir.
+A full-stack blog application where users can publish blog posts, comment on posts and like them.
+The backend was built from scratch on the **Nucleus Platform** (`nucleus-core-ts`).
 
-## Teknoloji Yığını
+## Table of Contents
 
-| Katman         | Teknoloji                                      |
-| -------------- | ---------------------------------------------- |
-| Backend        | Bun, Nucleus (`nucleus-core-ts`), Drizzle ORM  |
-| Frontend       | Next.js 16, React 19, Tailwind CSS 4, Recharts |
-| Veri tabanı    | PostgreSQL 17                                  |
-| Cache / oturum | Redis 7 (session, refresh token, rate limit)   |
-| Altyapı        | Docker, Docker Compose, Makefile               |
-| Kod kalitesi   | Biome (lint + format), TypeScript              |
+- [Tech Stack](#tech-stack)
+- [Requirements](#requirements)
+- [Setup](#setup)
+- [Environment Variables](#environment-variables)
+- [Make Commands](#make-commands)
+- [Features](#features)
+- [Project Structure](#project-structure)
+- [Application Settings](#application-settings)
+- [Database Model](#database-model)
+  - [posts table](#posts-table)
+  - [comments table](#comments-table)
+  - [likes table](#likes-table)
+  - [Nucleus base columns](#nucleus-base-columns)
+  - [Foreign Key Mapping (DB Mapping)](#foreign-key-mapping-db-mapping)
+- [API Overview](#api-overview)
 
-## Gereksinimler
+## Tech Stack
 
-- [Docker](https://www.docker.com/) ve Docker Compose
+| Layer           | Technology                                     |
+| --------------- | ---------------------------------------------- |
+| Backend         | Bun, Nucleus (`nucleus-core-ts`), Drizzle ORM  |
+| Frontend        | Next.js 16, React 19, Tailwind CSS 4, Recharts |
+| Database        | PostgreSQL 17                                  |
+| Cache / session | Redis 7 (session, refresh token, rate limit)   |
+| Infrastructure  | Docker, Docker Compose, Makefile               |
+| Code quality    | Biome (lint + format), TypeScript              |
+
+[↑ Back to top](#top)
+
+## Requirements
+
+- [Docker](https://www.docker.com/) and Docker Compose
 - `make`
 
+[↑ Back to top](#top)
 
+## Setup
 
-`backend/.env` dosyasındaki `JWT_*` ve `GODMIN_*` değerlerini kendi değerlerinizle değiştirin
-(her secret için örnek: `openssl rand -base64 48`).
+1. Copy the environment variable template:
 
-Servisler ayağa kalktıktan sonra:
+   ```bash
+   cp backend/.env.example backend/.env
+   ```
 
-| Servis                       | Adres                      |
-| ---------------------------- | -------------------------- |
-| Frontend                     | http://localhost:3000      |
-| Backend API                  | http://localhost:4000      |
-| API dokümantasyonu (Swagger) | http://localhost:4000/docs |
+2. Replace the `JWT_*` and `GODMIN_*` values in `backend/.env` with your own values.
 
-> Uygulamayı denemek için önce `/register` sayfasından bir hesap oluşturun.
+3. Start the application:
 
+   Development environment:
 
+   ```bash
+   make dev
+   ```
 
-## Ortam Değişkenleri
+   Production environment:
 
-`backend/.env` (şablon: `backend/.env.example`):
+   ```bash
+   make prod
+   ```
 
-| Değişken                          | Açıklama                                                                                                        |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                    | PostgreSQL bağlantı adresi                                                                                      |
-| `REDIS_HOST`, `REDIS_PORT`        | Redis bağlantısı                                                                                                |
-| `JWT_ACCESS_SECRET`               | Access token imzalama anahtarı                                                                                  |
-| `JWT_REFRESH_SECRET`              | Refresh token imzalama anahtarı                                                                                 |
-| `JWT_SESSION_SECRET`              | Nucleus açılışta zorunlu tutuyor; session token Redis'te tutulan opak bir id olduğu için pratikte kullanılmıyor |
-| `GODMIN_EMAIL`, `GODMIN_PASSWORD` | İlk açılışta oluşturulan süper admin hesabı (sadece yönetim amaçlı)                                             |
-| `PORT`                            | API portu (varsayılan `4000`)                                                                                   |
+Once the services are up:
 
-`frontend/.env` (şablon: `frontend/.env.example`):
+| Service                    | Address                    |
+| -------------------------- | -------------------------- |
+| Frontend                   | http://localhost:3000      |
+| Backend API                | http://localhost:4000      |
+| API documentation (Swagger) | http://localhost:4000/docs |
 
-| Değişken       | Açıklama       |
-| -------------- | -------------- |
-| `API_BASE_URL` | Backend adresi |
+> To try the app, first create an account on the `/register` page.
 
-Docker ile çalışırken veri tabanı, Redis ve API adresleri `docker-compose.yml` içinde servis adlarına göre ayarlanır.
-`.env` dosyaları git'e eklenmez, repoda yalnızca `.env.example` şablonları bulunur.
+[↑ Back to top](#top)
 
-## Make Komutları
+## Environment Variables
 
-| Komut                | Açıklama                                                                            |
-| -------------------- | ----------------------------------------------------------------------------------- |
-| `make` / `make help` | Tüm komutları listeler                                                              |
-| `make dev`           | Geliştirme ortamını hot reload ile başlatır                                         |
-| `make prod`          | Production imajlarını build edip arka planda başlatır                               |
-| `make build`         | Sadece production imajlarını build eder                                             |
-| `make down`          | Container'ları durdurur (veriler korunur)                                           |
-| `make logs`          | Tüm servislerin loglarını takip eder                                                |
-| `make ps`            | Çalışan servisleri gösterir                                                         |
-| `make clean`         | Container'ları **ve volume'ları** siler (veri tabanı ve yüklenen dosyalar kaybolur) |
-| `make test`          | Backend ve frontend için lint + typecheck çalıştırır                                |
+`backend/.env` (template: `backend/.env.example`):
 
-## Özellikler
+| Variable                          | Description                                                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                    | PostgreSQL connection string                                                                                 |
+| `REDIS_HOST`, `REDIS_PORT`        | Redis connection                                                                                             |
+| `JWT_ACCESS_SECRET`               | Access token signing key                                                                                     |
+| `JWT_REFRESH_SECRET`              | Refresh token signing key                                                                                    |
+| `JWT_SESSION_SECRET`              | Required by Nucleus at startup; unused in practice because the session token is an opaque id stored in Redis |
+| `GODMIN_EMAIL`, `GODMIN_PASSWORD` | Super admin account created on first startup (for administration only)                                       |
+| `PORT`                            | API port (default `4000`)                                                                                    |
 
-- **Kimlik doğrulama:** Kayıt, giriş, çıkış; access + refresh token, Redis'te tutulan oturumlar, "beni hatırla"
-- **Yetkilendirme:** Rol ve claim tabanlı. Kullanıcı yalnızca kendi yazısını, yorumunu ve beğenisini düzenleyip silebilir
-- **Blog yazıları:** Oluşturma, düzenleme, silme, listeleme; slug ile detay sayfası; kapak görseli yükleme
-- **Yorumlar:** Yazı detay sayfasında yorum ekleme ve kendi yorumunu silme
-- **Beğeniler:** Like / unlike (aynı kullanıcı bir yazıyı yalnızca bir kez beğenebilir)
-- **Profil:** Profil bilgilerini düzenleme, şifre değiştirme, kullanıcının yazıları
-- **Ek sayfalar:** En çok beğenilenler, önerilen yazılar, kendi yazılarını yönetme (Stories), son günlerdeki beğeni istatistikleri (Stats)
-- **Güvenlik ve doğrulama:** Alan bazlı validation ve sanitize (trim, slugify), şifre politikası, rate limit, dosya tipi ve boyut kısıtı (JPEG/PNG/WebP, en fazla 5 MB)
+`frontend/.env` (template: `frontend/.env.example`):
 
-## Proje Yapısı
+| Variable       | Description     |
+| -------------- | --------------- |
+| `API_BASE_URL` | Backend address |
+
+[↑ Back to top](#top)
+
+## Make Commands
+
+| Command              | Description                                                                     |
+| -------------------- | ------------------------------------------------------------------------------- |
+| `make` / `make help` | Lists all commands                                                              |
+| `make dev`           | Starts the development environment with hot reload                              |
+| `make up`            | Starts the development environment in the background without building           |
+| `make rebuild`       | Rebuilds the dev images and starts them (after `package.json` / `Dockerfile` changes) |
+| `make prod`          | Builds the production images and starts them in the background                 |
+| `make build`         | Builds the production images only                                               |
+| `make down`          | Stops the containers (data is kept)                                             |
+| `make logs`          | Follows the logs of all services                                                |
+| `make ps`            | Shows running services                                                          |
+| `make clean`         | Removes containers **and volumes** (database and uploaded files are lost)       |
+| `make test`          | Runs the backend and frontend unit tests (`bun test`)                           |
+
+[↑ Back to top](#top)
+
+## Features
+
+- **Authentication:** Register, login, logout; access + refresh tokens, sessions stored in Redis, "remember me"
+- **Authorization:** Role and claim based. Users can only edit and delete their own posts, comments and likes
+- **Blog posts:** Create, edit, delete, list; detail page by slug; cover image upload
+- **Comments:** Add comments on the post detail page and delete your own comments
+- **Likes:** Like / unlike (a user can like a post only once)
+- **Profile:** Edit profile details, change password, the user's posts
+- **Extra pages:** Most liked posts, recommended posts, managing your own posts (Stories), like statistics for recent days (Stats)
+- **Security and validation:** Field-level validation and sanitization (trim, slugify), password policy, rate limiting, file type and size limits (JPEG/PNG/WebP, max 5 MB)
+
+[↑ Back to top](#top)
+
+## Project Structure
 
 ```
 blog-app/
 ├── backend/
 │   ├── src/
-│   │   ├── config.json        # Nucleus yapılandırması: entity'ler, auth, yetkiler, storage
-│   │   ├── index.ts           # Sunucu giriş noktası
-│   │   └── drizzle/           # config.json'dan üretilir (git'e eklenmez)
-│   ├── uploads/               # Yüklenen dosyalar (lokal storage)
+│   │   ├── config.json          # Nucleus configuration: entities, auth, permissions, storage
+│   │   ├── config.nucleus.json  # JSON schema for config.json (editor autocompletion)
+│   │   ├── index.ts             # Server entry point
+│   │   └── drizzle/             # Generated from config.json (not committed to git)
+│   ├── tests/                   # Backend unit tests (config validation)
+│   ├── uploads/                 # Uploaded files, local storage (not committed to git)
 │   └── Dockerfile
 ├── frontend/
 │   ├── app/
-│   │   ├── _components/       # Ortak bileşenler (Header, PostForm, SideBar...)
-│   │   ├── posts/[slug]/      # Yazı detayı, yorumlar, beğeni butonu
-│   │   ├── new-post/          # Yeni yazı
-│   │   ├── edit-post/[id]/    # Yazı düzenleme
-│   │   ├── login/, register/  # Kimlik doğrulama sayfaları
-│   │   ├── profile/           # Profil
-│   │   ├── stories/           # Kullanıcının kendi yazıları
-│   │   └── stats/             # Beğeni istatistikleri
-│   ├── lib/api/               # Nucleus client: config'den üretilen tipli endpoint'ler
-│   ├── scripts/sync-config.ts # Backend config'ini frontend'e kopyalar
+│   │   ├── _components/         # Shared components (Header, PostForm, SideBar, MostLiked...)
+│   │   ├── posts/[slug]/        # Post detail, comments, like button, recommended posts
+│   │   ├── new-post/            # New post
+│   │   ├── edit-post/[id]/      # Edit post
+│   │   ├── login/, register/    # Authentication pages
+│   │   ├── profile/             # Profile card and password change
+│   │   ├── stories/             # The user's own posts
+│   │   ├── stats/               # Like statistics
+│   │   ├── layout.tsx           # Shared page layout
+│   │   └── page.tsx             # Home page (post list)
+│   ├── lib/api/                 # Nucleus client
+│   │   ├── config.ts            # Copy of the backend config (updated with sync-config)
+│   │   ├── endpoints.ts         # Typed endpoints generated from the config
+│   │   ├── factory.ts           # Server-side (server component) API client
+│   │   └── hook.ts              # API hook for client components (useApiActions)
+│   ├── scripts/sync-config.ts   # Copies the backend config to the frontend
+│   ├── tests/                   # Frontend unit tests (excerpt, password, slug)
 │   └── Dockerfile
-├── docker-compose.yml         # Production benzeri ortam
-├── docker-compose.dev.yml     # Geliştirme (hot reload) eklemeleri
-└── Makefile
+├── docker-compose.yml           # Production-like environment
+├── docker-compose.dev.yml       # Development (hot reload) overrides
+└── Makefile                     # Shortcut commands (see Make Commands)
 ```
 
-Backend `config.json` değiştiğinde frontend tiplerini güncellemek için:
+To update the frontend types after the backend `config.json` changes:
 
 ```bash
 cd frontend && bun run sync-config
 ```
 
-## Veri Tabanı Modeli
+[↑ Back to top](#top)
 
-`users`, `profiles`, `files` ve rol/claim tabloları Nucleus tarafından sağlanır.
-`posts`, `comments` ve `likes` tabloları `backend/src/config.json` içinde tanımlanmıştır.
-Tüm tablolarda Nucleus'un temel kolonları (`id`, oluşturma ve güncelleme zamanları vb.) bulunur.
+## Application Settings
+
+All settings live in `backend/src/config.json`. Sensitive values (secrets, passwords, connection strings) are not written
+in the file; the name of the environment variable is written instead and the value is read from the `.env` file.
+
+**General**
+
+| Setting              | Value            | Description                                  |
+| -------------------- | ---------------- | -------------------------------------------- |
+| `appId`              | `blog-app`       | Application identifier                       |
+| `mode`               | `production`     | Run mode                                     |
+| `logging.level`      | `info`           | Log level                                    |
+| `rateLimit.strategy` | `sliding-window` | Rate limiting strategy (sliding window)      |
+| `monitoring.enabled` | `true`           | Nucleus monitoring (metrics) feature enabled |
+
+**Authentication (`authentication`)**
+
+| Setting                                | Value       | Description                                                          |
+| -------------------------------------- | ----------- | -------------------------------------------------------------------- |
+| `defaultRole`                          | `blog-user` | Role assigned to every registered user                               |
+| `accessToken.expiresIn`                | `15m`       | Access token lifetime (15 minutes)                                   |
+| `refreshToken.expiresIn`               | `7d`        | Refresh token lifetime (7 days)                                      |
+| `sessionToken.expiresIn`               | `30d`       | Session lifetime (30 days)                                           |
+| `login.rememberMe`                     | `true`      | "Remember me" option enabled                                         |
+| `register.createProfileOnRegister`     | `true`      | A profile is created automatically on register (with first/last name) |
+| `me.includeProfile`, `me.includeRoles` | `true`      | The `/auth/me` response also returns the profile and roles           |
+
+**Password policy (`authentication.passwordPolicy`)**
+
+| Rule                     | Value |
+| ------------------------ | ----- |
+| Minimum length           | 8     |
+| Uppercase letter required | Yes   |
+| Lowercase letter required | Yes   |
+| Number required          | Yes   |
+| Block common passwords   | Yes   |
+
+**Authorization (`authorization`)**
+
+| Setting          | Value                                           | Description                                                      |
+| ---------------- | ----------------------------------------------- | ---------------------------------------------------------------- |
+| `autoSeedClaims` | `true`                                          | Claims are created automatically at startup                      |
+| `publicPaths`    | `/auth/login`, `/auth/register`, `GET /cdn/:id` | Paths accessible without logging in                              |
+| `seed.roles`     | `blog-user`                                     | Role created at startup                                          |
+| Scope            | `user_id=self:id`, `uploaded_by=self:id`        | Users can only act on their own records and files                |
+
+**File uploads (`storage`)**
+
+| Setting             | Value                                   | Description                          |
+| ------------------- | --------------------------------------- | ------------------------------------ |
+| `provider`          | `local`                                 | Files are saved to the server's disk |
+| `basePath`          | `./uploads`                             | Storage folder                       |
+| `maxFileSizeBytes`  | `5242880`                               | Max 5 MB                             |
+| `allowedMimeTypes`  | `image/jpeg`, `image/png`, `image/webp` | Allowed file types                   |
+| `formData.maxFiles` | `1`                                     | Max 1 file per request               |
+| `cdn.basePath`      | `/cdn`                                  | Path images are served from          |
+| `cdn.cacheMaxAge`   | `86400`                                 | Browser cache duration (1 day)       |
+| `cdn.corsOrigins`   | `http://localhost:3000`                 | Frontend origin allowed to use the CDN |
+
+[↑ Back to top](#top)
+
+## Database Model
+
+The `users`, `profiles`, `files` and role/claim tables are provided by Nucleus.
+The `posts`, `comments` and `likes` tables are defined in `backend/src/config.json`.
+Every table includes the Nucleus [base columns](#nucleus-base-columns).
 
 ```mermaid
 erDiagram
-    users ||--o{ posts : "yazar"
-    users ||--o{ comments : "yazar"
-    users ||--o{ likes : "beğenir"
-    posts ||--o{ comments : "içerir"
-    posts ||--o{ likes : "alır"
-    files |o--o{ posts : "kapak görseli"
+    users ||--o{ posts : "writes"
+    users ||--o{ comments : "writes"
+    users ||--o{ likes : "likes"
+    posts ||--o{ comments : "has"
+    posts ||--o{ likes : "receives"
+    files |o--o{ posts : "cover image"
 
     posts {
         uuid id PK
-        varchar title "3-200 karakter"
-        text content "1-20000 karakter"
+        varchar title "3-200 characters"
+        text content "1-20000 characters"
         varchar slug UK
         uuid user_id FK
         uuid cover_image FK "nullable"
     }
     comments {
         uuid id PK
-        text content "1-1000 karakter"
+        text content "1-1000 characters"
         uuid user_id FK
         uuid post_id FK
     }
@@ -155,40 +275,104 @@ erDiagram
     }
 ```
 
-- Kullanıcı ya da yazı silindiğinde ilgili yazı, yorum ve beğeniler de silinir (`ON DELETE CASCADE`).
-- Kapak görseli silinirse yazı kalır, `cover_image` alanı `NULL` olur.
-- `likes` tablosunda `(post_id, user_id)` üzerinde unique index vardır; bir kullanıcı bir yazıyı en fazla bir kez beğenebilir.
-- `posts.user_id`, `comments.post_id` ve `comments.user_id` üzerinde index vardır.
+### posts table
 
-## API Özeti
+Stores blog posts.
 
-Endpoint'ler Nucleus tarafından `config.json` dosyasından otomatik üretilir.
-Tüm endpoint'lerin path, parametre ve response detayları için: **http://localhost:4000/docs**
+| Column        | Type         | Required | Description                                                          | References |
+| ------------- | ------------ | -------- | -------------------------------------------------------------------- | ---------- |
+| `title`       | varchar(200) | Yes      | Post title, 3-200 characters, leading/trailing whitespace is trimmed | –          |
+| `content`     | text         | Yes      | Post content, 1-20000 characters                                     | –          |
+| `slug`        | varchar(255) | Yes      | Unique name used in the URL (`/posts/:slug`), slugified automatically | –          |
+| `user_id`     | uuid         | Yes      | Owner of the post                                                    | `users.id` |
+| `cover_image` | uuid         | No       | Cover image                                                          | `files.id` |
 
-| Kaynak   | İzin verilen işlemler                                  | Herkese açık                   | Giriş gerekli                               |
-| -------- | ------------------------------------------------------ | ------------------------------ | ------------------------------------------- |
-| Auth     | register, login, refresh, logout, me, şifre değiştirme | register, login, refresh       | logout, me, şifre değiştirme                |
-| Posts    | GET, POST, PATCH, DELETE                               | GET                            | POST, PATCH, DELETE (yalnızca kendi yazısı) |
-| Comments | GET, POST, DELETE                                      | GET                            | POST, DELETE (yalnızca kendi yorumu)        |
-| Likes    | GET, POST, DELETE                                      | GET                            | POST, DELETE (yalnızca kendi beğenisi)      |
-| Profiles | GET, PATCH                                             | –                              | GET, PATCH (yalnızca kendi profili)         |
-| Files    | GET, POST (upload)                                     | `GET /cdn/:id` (görsel sunumu) | GET, POST (yalnızca kendi yüklediği)        |
+- Index: `user_id` (to list a user's posts quickly)
+- Unique: `slug`
+- `PUT` is disabled; updates are done with `PATCH`.
 
-Yetkiler, `blog-user` rolüne atanan claim'ler ve `user_id=self:id` scope'u ile sınırlandırılır.
-Böylece "sadece kendi kaydını değiştirebilir" kuralı her endpoint'te ayrı kod yazmadan backend tarafında uygulanır.
+[↑ Back to top](#top)
 
-## Nucleus Kullanımı
+### comments table
 
-<!-- Bu bölümü kendi deneyimine göre doldur. Örnek başlıklar: -->
+Stores comments on posts.
 
-**Nucleus'u nasıl kullandım**
+| Column    | Type | Required | Description                       | References |
+| --------- | ---- | -------- | --------------------------------- | ---------- |
+| `content` | text | Yes      | Comment text, 1-1000 characters   | –          |
+| `user_id` | uuid | Yes      | User who wrote the comment        | `users.id` |
+| `post_id` | uuid | Yes      | Post the comment belongs to       | `posts.id` |
 
-- ...
+- Index: `post_id` (to list a post's comments), `user_id`
+- `PUT` and `PATCH` are disabled; comments cannot be edited, only deleted.
 
-**Karşılaştığım sorunlar ve çözümlerim**
+[↑ Back to top](#top)
 
-- ...
+### likes table
 
-**Kararım ve nedeni**
+Stores which user liked which post. Each row is one like.
 
-- ...
+| Column    | Type | Required | Description          | References |
+| --------- | ---- | -------- | -------------------- | ---------- |
+| `user_id` | uuid | Yes      | User who liked       | `users.id` |
+| `post_id` | uuid | Yes      | Post that was liked  | `posts.id` |
+
+- Unique index: `unique_user_post_like` → `(post_id, user_id)`. A user can like a post at most once.
+- A post's like count is the number of rows in `likes` with that `post_id`.
+- `PUT` and `PATCH` are disabled; like = `POST`, unlike = `DELETE`.
+
+[↑ Back to top](#top)
+
+### Nucleus base columns
+
+Because of `add_base_columns: true`, Nucleus adds these columns to every table:
+
+| Column       | Type        | Description                                   |
+| ------------ | ----------- | --------------------------------------------- |
+| `id`         | uuid        | Primary key, generated automatically          |
+| `created_at` | timestamptz | Creation time                                 |
+| `updated_at` | timestamptz | Last update time                              |
+| `is_active`  | boolean     | Whether the record is active (default `true`) |
+| `created_by` | uuid        | User who created the record                   |
+| `updated_by` | uuid        | User who last updated the record              |
+
+[↑ Back to top](#top)
+
+### Foreign Key Mapping (DB Mapping)
+
+All relations between tables and what happens when the referenced record is deleted:
+
+| Source column       | Target column | On delete (`ON DELETE`) | Meaning                                                         |
+| ------------------- | ------------- | ----------------------- | --------------------------------------------------------------- |
+| `posts.user_id`     | `users.id`    | `CASCADE`               | If the user is deleted, their posts are deleted too             |
+| `posts.cover_image` | `files.id`    | `SET NULL`              | If the image is deleted, the post stays and `cover_image` becomes `NULL` |
+| `comments.user_id`  | `users.id`    | `CASCADE`               | If the user is deleted, their comments are deleted too          |
+| `comments.post_id`  | `posts.id`    | `CASCADE`               | If the post is deleted, its comments are deleted too            |
+| `likes.user_id`     | `users.id`    | `CASCADE`               | If the user is deleted, their likes are deleted too             |
+| `likes.post_id`     | `posts.id`    | `CASCADE`               | If the post is deleted, its likes are deleted too               |
+| `profiles.user_id`  | `users.id`    | – (Nucleus)             | Every user has one profile                                      |
+| `files.uploaded_by` | `users.id`    | – (Nucleus)             | User who uploaded the file                                      |
+
+`snake_case` column names in the database are used as `camelCase` in the code generated by Drizzle
+(for example `user_id` → `userId`, `cover_image` → `coverImage`).
+
+[↑ Back to top](#top)
+
+## API Overview
+
+Endpoints are generated automatically by Nucleus from the `config.json` file.
+For the path, parameter and response details of every endpoint, see: **http://localhost:4000/docs**
+
+| Resource | Allowed operations                                    | Public                        | Login required                           |
+| -------- | ----------------------------------------------------- | ----------------------------- | ---------------------------------------- |
+| Auth     | register, login, refresh, logout, me, password change | register, login, refresh      | logout, me, password change              |
+| Posts    | GET, POST, PATCH, DELETE                              | GET                           | POST, PATCH, DELETE (own posts only)     |
+| Comments | GET, POST, DELETE                                     | GET                           | POST, DELETE (own comments only)         |
+| Likes    | GET, POST, DELETE                                     | GET                           | POST, DELETE (own likes only)            |
+| Profiles | GET, PATCH                                            | –                             | GET, PATCH (own profile only)            |
+| Files    | GET, POST (upload)                                    | `GET /cdn/:id` (image delivery) | GET, POST (own uploads only)           |
+
+Permissions are restricted by the claims assigned to the `blog-user` role and the `user_id=self:id` scope.
+This way the "users can only modify their own records" rule is enforced on the backend without writing separate code for each endpoint.
+
+[↑ Back to top](#top)
