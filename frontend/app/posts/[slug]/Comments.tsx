@@ -16,7 +16,12 @@ type Comment = Entity<"comments">;
 
 const COMMENT_MAX = 1000;
 
-export function Comments({ postId }: { postId: string }) {
+type CommentsProps = {
+  postId: string;
+  onCountChange?: (count: number) => void; 
+};
+
+export function Comments({ postId, onCountChange }: CommentsProps) {
   const store = useAuthGuardStore();
   const pathname = usePathname(); // to come back here after login
   const { GET_COMMENTS, ADD_COMMENT, DELETE_COMMENT, GET_PROFILES } =
@@ -43,6 +48,10 @@ export function Comments({ postId }: { postId: string }) {
   useEffect(() => {
     loadComments();
   }, [postId]);
+
+  useEffect(() => {
+    if (comments) onCountChange?.(comments.length);
+  }, [comments]);
 
   useEffect(() => {
     if (!userId || !comments) return;
@@ -81,7 +90,10 @@ export function Comments({ postId }: { postId: string }) {
   }
 
   return (
-    <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+    <section
+      id="comments"
+      className="scroll-mt-6 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
+    >
       <h2 className="mb-4 text-lg font-semibold">
         Comments{comments ? ` (${comments.length})` : ""}
       </h2>
@@ -114,7 +126,7 @@ export function Comments({ postId }: { postId: string }) {
                   </button>
                 )}
               </div>
-              <p className="mt-1 whitespace-pre-linewrap-break-word text-sm">
+              <p className="mt-1 whitespace-pre-line wrap-break-word text-sm">
                 {comment.content}
               </p>
             </li>
