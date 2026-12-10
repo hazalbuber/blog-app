@@ -9,7 +9,6 @@ import { useEffect, useState } from "react";
 import { useApiActions } from "@/lib/api/hook";
 import { ProfileCard } from "./ProfileCard";
 
- 
 export default function Profile() {
   const { ME } = useApiActions();
   const store = useAuthGuardStore();

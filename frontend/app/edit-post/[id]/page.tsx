@@ -10,7 +10,6 @@ import { PostForm, type PostValues } from "../../_components/PostForm";
 
 type Post = Entity<"posts">;
 
-
 export default function EditPost() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();

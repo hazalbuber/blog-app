@@ -24,7 +24,6 @@ const primaryButton =
 const secondaryButton =
   "rounded-md border border-zinc-300 px-4 py-2 text-sm hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800";
 
-
 export function ProfileCard({ user, profile, onSaved }: ProfileCardProps) {
   const router = useRouter();
   const store = useAuthGuardStore();
@@ -72,7 +71,6 @@ export function ProfileCard({ user, profile, onSaved }: ProfileCardProps) {
     PASSWORD_CHANGE.start({
       payload: { currentPassword, newPassword, confirmPassword },
       onAfterHandle: () => {
-
         store.reset();
         store.setLoginChecked(true);
         router.push("/login?passwordChanged=1");
