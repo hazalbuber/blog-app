@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Suspense } from "react";
 import { AuthWrapper } from "./_components/AuthWrapper";
 import { Header } from "./_components/Header";
 import "./globals.css";
+import { SideBar } from "./_components/SideBar";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -26,8 +28,21 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <Header />
-        <AuthWrapper>{children}</AuthWrapper>
+        <Suspense
+          fallback={
+            <div className="h-14 border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950" />
+          }
+        >
+          <Header />
+        </Suspense>
+        <div className="flex flex-1">
+          <SideBar />
+          <div className="min-w-0 flex-1">
+            <Suspense fallback={<p className="p-8 text-center">Loading…</p>}>
+              <AuthWrapper>{children}</AuthWrapper>
+            </Suspense>
+          </div>
+        </div>
       </body>
     </html>
   );
