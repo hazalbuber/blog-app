@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import type { Entity } from "@/lib/api/endpoints";
 import { useApiActions } from "@/lib/api/hook";
 import { loadAuthorNames, type Names } from "../../_components/authorNames";
+import { CommentIcon } from "../../_components/Icons";
 import { Comments } from "./Comments";
 import { LikeButton } from "./LikeButton";
 import { RecommendedPosts } from "./RecommendedPosts";
@@ -20,6 +21,7 @@ export default function PostDetail() {
 
   const [post, setPost] = useState<Post | null>();
   const [names, setNames] = useState<Names>({});
+  const [commentCount, setCommentCount] = useState<number>();
   const userId = store.user?.id;
 
   useEffect(() => {
@@ -82,20 +84,30 @@ export default function PostDetail() {
             {post.updatedAt !== post.createdAt && " · edited"}
           </p>
 
-          <div className="mt-6 whitespace-pre-linewrap-break-word leading-7 text-zinc-800 dark:text-zinc-200">
+          <div className="mt-6 flex items-center gap-3 border-y border-zinc-200 py-3 dark:border-zinc-800">
+            <LikeButton postId={post.id} />
+            <a
+              href="#comments"
+              className="flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+            >
+              <CommentIcon className="h-5 w-5" />
+              {commentCount ?? "…"}
+            </a>
+          </div>
+
+          <div className="mt-6 whitespace-pre-line wrap-break-word leading-7 text-zinc-800 dark:text-zinc-200">
             {post.content}
           </div>
         </article>
 
         <aside className="flex flex-col gap-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
           <div className="flex flex-col gap-6 lg:sticky lg:top-6">
-            <LikeButton postId={post.id} />
             <RecommendedPosts currentPostId={post.id} />
           </div>
         </aside>
 
         <div className="lg:col-start-1">
-          <Comments postId={post.id} />
+          <Comments postId={post.id} onCountChange={setCommentCount} />
         </div>
       </div>
     </main>
