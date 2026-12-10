@@ -1,0 +1,23 @@
+services:
+  backend:
+    build:
+      target: dev
+    restart: "no"
+    volumes:
+      - ./backend:/app
+      # Keep the container's own node_modules (Linux build), don't use the host's
+      - /app/node_modules
+      # Uploads still go to the volume, even with the bind mount above
+      - uploads_data:/app/uploads
+
+  frontend:
+    build:
+      target: dev
+    restart: "no"
+    environment:
+      # File-change detection inside Docker on macOS
+      WATCHPACK_POLLING: "true"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next

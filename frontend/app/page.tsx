@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Entity } from "@/lib/api/endpoints";
 import { useApiActions } from "@/lib/api/hook";
+import { excerpt } from "./_components/excerpt";
 import { CommentIcon, HeartIcon } from "./_components/Icons";
 import { MostLiked } from "./_components/MostLiked";
 
@@ -13,15 +14,6 @@ type CountRow = { value: string; count: number };
 type Counts = Record<string, number>;
 
 const PAGE_SIZE = 5;
-const EXCERPT_LENGTH = 200;
-
-// Excerpt is a short preview of the post content, used on the home page.
-function excerpt(content: string): string {
-  if (content.length <= EXCERPT_LENGTH) return content;
-  const cut = content.slice(0, EXCERPT_LENGTH);
-  const lastSpace = cut.lastIndexOf(" ");
-  return `${(lastSpace > 0 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
-}
 
 function toCounts(rows: unknown): Counts {
   const counts: Counts = {};
