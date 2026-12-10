@@ -53,7 +53,7 @@ export default function Stories() {
           onAfterHandle: (postsResponse) => {
             const posts: Post[] = postsResponse.data?.items ?? [];
             const byId = new Map(posts.map((post) => [post.id, post]));
-            
+
             setLikedPosts(
               postIds
                 .map((postId) => byId.get(postId))
