@@ -1,24 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   type MeResponseData,
   useAuthGuardStore,
 } from "nucleus-core-ts/fe/auth";
-import { useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import type { Entity } from "@/lib/api/endpoints";
 import { useApiActions } from "@/lib/api/hook";
 
-// Top navigation bar on every page.
-// It shares Nucleus's auth store with LoginChecker. LoginChecker only loads the
-// user on protected pages, so the header loads it once on public pages too.
-// "Once" matters: /auth/me is rate limited (10 requests per minute).
 export function Header() {
   const { ME, LOGOUT } = useApiActions();
   const store = useAuthGuardStore();
   const router = useRouter();
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run only when the check is reset
   useEffect(() => {
     if (store.isLoginChecked || store.isLoading) return;
 
@@ -27,12 +23,12 @@ export function Header() {
       payload: undefined,
       onAfterHandle: (response) => {
         if (response.data) {
-          store.hydrate(response.data as unknown as MeResponseData);
+          store.hydrate(response.data as MeResponseData);
         }
         store.setLoginChecked(true);
         store.setLoading(false);
       },
-      // Not signed in (401): remember that we checked, show Log in / Sign up.
+
       onErrorHandle: () => {
         store.setLoginChecked(true);
         store.setLoading(false);
@@ -60,18 +56,21 @@ export function Header() {
   return (
     <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
       <nav className="mx-auto flex h-14 w-full max-w-4xl items-center justify-between px-4">
-        <Link href="/" className="text-lg font-semibold tracking-tight">
-          Blog
-        </Link>
+        <div className="flex min-w-0 items-center gap-4">
+          <Link href="/" className="text-lg font-semibold tracking-tight">
+            Blog
+          </Link>
+          <SearchBox />
+        </div>
 
         <div className="flex items-center gap-4 text-sm">
           {store.user ? (
             <>
               <Link
-                href="/write"
-                className="rounded-md bg-zinc-900 px-3 py-1.5 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                href="/new-post"
+                className="whitespace-nowrap rounded-md bg-zinc-900 px-3 py-1.5 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
               >
-                Write
+                Create blog
               </Link>
               <UserMenu
                 name={displayName ?? "Account"}
@@ -90,7 +89,7 @@ export function Header() {
                 </Link>
                 <Link
                   href="/register"
-                  className="rounded-md bg-zinc-900 px-3 py-1.5 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                  className="whitespace-nowrap rounded-md bg-zinc-900 px-3 py-1.5 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
                 >
                   Sign up
                 </Link>
@@ -103,21 +102,143 @@ export function Header() {
   );
 }
 
+type Post = Entity<"posts">;
+
+const MIN_CHARS = 2;
+const DEBOUNCE_MS = 300;
+const SUGGESTION_LIMIT = 5;
+
+function SearchBox() {
+  const { GET_POSTS } = useApiActions();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const currentQuery = pathname === "/" ? (searchParams.get("q") ?? "") : "";
+  const [text, setText] = useState(currentQuery);
+  const [suggestions, setSuggestions] = useState<Post[]>();
+  const [isOpen, setIsOpen] = useState(false);
+  const boxRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    setText(currentQuery);
+  }, [currentQuery]);
+
+  useEffect(() => {
+    setIsOpen(false);
+  }, [pathname, currentQuery]);
+
+  useEffect(() => {
+    const query = text.trim();
+    if (query.length < MIN_CHARS) {
+      setSuggestions(undefined);
+      return;
+    }
+
+    let ignore = false;
+    const timer = setTimeout(() => {
+      GET_POSTS.start({
+        payload: {
+          filters: [{ field: "title", operator: "ilike", value: `%${query}%` }],
+          sort: [{ field: "created_at", direction: "desc" }],
+          limit: SUGGESTION_LIMIT,
+        },
+        onAfterHandle: (response) => {
+          if (!ignore) setSuggestions(response.data?.items ?? []);
+        },
+      });
+    }, DEBOUNCE_MS);
+
+    return () => {
+      ignore = true;
+      clearTimeout(timer);
+    };
+  }, [text]);
+
+  // close on a click outside the box or on Escape
+  useEffect(() => {
+    if (!isOpen) return;
+
+    function handleClick(event: MouseEvent) {
+      if (!boxRef.current?.contains(event.target as Node)) setIsOpen(false);
+    }
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setIsOpen(false);
+    }
+
+    document.addEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [isOpen]);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setIsOpen(false);
+    const query = text.trim();
+    router.push(query ? `/?q=${encodeURIComponent(query)}` : "/");
+  }
+
+  const showList = isOpen && text.trim().length >= MIN_CHARS;
+  const rowClass =
+    "block w-full truncate px-4 py-2 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800";
+
+  return (
+    <form ref={boxRef} onSubmit={handleSubmit} className="relative min-w-0">
+      <input
+        type="search"
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+          setIsOpen(true);
+        }}
+        onFocus={() => setIsOpen(true)}
+        placeholder="Search…"
+        aria-label="Search"
+        className="w-36 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm focus:border-zinc-500 focus:outline-none sm:w-64 dark:border-zinc-700 dark:bg-zinc-900"
+      />
+
+      {showList && (
+        <div className="absolute left-0 z-20 mt-2 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-md border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
+          {suggestions === undefined ? (
+            <p className="px-4 py-2 text-sm text-zinc-500">Searching…</p>
+          ) : suggestions.length === 0 ? (
+            <p className="px-4 py-2 text-sm text-zinc-500">No matches</p>
+          ) : (
+            <ul>
+              {suggestions.map((post) => (
+                <li key={post.id}>
+                  <Link href={`/posts/${post.slug}`} className={rowClass}>
+                    {post.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button
+            type="submit"
+            className={`${rowClass} border-t border-zinc-200 font-medium dark:border-zinc-800`}
+          >
+            See all results
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
+
 type UserMenuProps = {
   name: string;
   onLogout: () => void;
   isLoggingOut: boolean;
 };
 
-// The signed-in user's name with a menu button (three lines).
-// The menu holds "Profile" and "Log out"; it closes on outside click,
-// on Escape and after navigating.
 function UserMenu({ name, onLogout, isLoggingOut }: UserMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: close whenever the page changes
   useEffect(() => {
     setIsOpen(false);
   }, [pathname]);
@@ -152,7 +273,7 @@ function UserMenu({ name, onLogout, isLoggingOut }: UserMenuProps) {
         aria-expanded={isOpen}
         className="flex items-center gap-2 rounded-md px-2 py-1.5 font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
       >
-        <span>{name}</span>
+        <span className="max-w-32 truncate">{name}</span>
         <svg
           aria-hidden="true"
           viewBox="0 0 24 24"
@@ -171,8 +292,14 @@ function UserMenu({ name, onLogout, isLoggingOut }: UserMenuProps) {
           role="menu"
           className="absolute right-0 z-10 mt-2 w-44 overflow-hidden rounded-md border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
         >
+          <Link href="/" role="menuitem" className={itemClass}>
+            Home
+          </Link>
           <Link href="/profile" role="menuitem" className={itemClass}>
             Profile
+          </Link>
+          <Link href="/stories" role="menuitem" className={itemClass}>
+            Stories
           </Link>
           <button
             type="button"
